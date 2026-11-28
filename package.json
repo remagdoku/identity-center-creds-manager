@@ -7,7 +7,7 @@
   "private": true,
   "author": "Identity Center Creds Manager contributors",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "electron-vite dev",

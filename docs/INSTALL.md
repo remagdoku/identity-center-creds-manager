@@ -127,7 +127,7 @@ they expire, and the app also removes leftovers the next time it starts.
 
 ## Building from source
 
-Requirements: [Node.js](https://nodejs.org/) 22 or later and Git.
+Requirements: [Node.js](https://nodejs.org/) 24 or later and Git. With nvm, `nvm install 24` and `nvm use 24` pick the right version (see `.nvmrc`).
 
 ```bash
 git clone https://github.com/remagdoku/identity-center-creds-manager.git

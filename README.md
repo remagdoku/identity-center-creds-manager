@@ -184,7 +184,7 @@ like the AWS CLI does.
 
 ## Development
 
-Requirements: Node.js 22+.
+Requirements: Node.js 24+ (the version Electron bundles; `.nvmrc` pins it for nvm users).
 
 ```bash
 npm ci
