@@ -1,0 +1,111 @@
+/**
+ * Types shared between the main process and the renderer.
+ *
+ * Security invariant: nothing in here ever carries a secret. Access tokens, refresh tokens and
+ * role credentials stay inside the main process; the renderer only receives metadata.
+ */
+
+export interface Settings {
+  /** Remove every managed profile from the credentials file when the app quits. */
+  clearOnExit: boolean;
+  /** Template for new profile names. Tokens: {account}, {accountId}, {role}, {ic}. */
+  profileNameTemplate: string;
+}
+
+export type SessionStatus =
+  | { state: 'signed-out' }
+  | { state: 'expired' }
+  | {
+      state: 'pending';
+      userCode: string;
+      verificationUri: string;
+      /** Epoch milliseconds. */
+      expiresAt: number;
+    }
+  | {
+      state: 'signed-in';
+      /** Epoch milliseconds. */
+      expiresAt: number;
+      canRefresh: boolean;
+    };
+
+export type ProfileState = 'inactive' | 'activating' | 'active' | 'waiting-for-sign-in' | 'error';
+
+export interface RoleView {
+  roleName: string;
+  profileName: string;
+  /** True when the user has turned this profile on. */
+  enabled: boolean;
+  state: ProfileState;
+  /** Epoch milliseconds of the credentials currently written to disk. */
+  expiresAt?: number;
+  error?: string;
+}
+
+export interface AccountView {
+  accountId: string;
+  accountName: string;
+  emailAddress: string;
+  roles: RoleView[];
+  rolesError?: string;
+}
+
+export interface IdentityCenterView {
+  id: string;
+  label: string;
+  startUrl: string;
+  region: string;
+  session: SessionStatus;
+  /** Last sign-in / session error, shown until the next successful sign-in. */
+  sessionError?: string;
+  accountsState: 'idle' | 'loading' | 'loaded' | 'error';
+  accountsError?: string;
+  accounts: AccountView[];
+}
+
+export interface AppSnapshot {
+  identityCenters: IdentityCenterView[];
+  settings: Settings;
+  credentialsFilePath: string;
+  /** Whether sign-in sessions can be persisted with OS-level encryption. */
+  secureStorageAvailable: boolean;
+  activeProfileCount: number;
+  appVersion: string;
+}
+
+export interface AddIdentityCenterInput {
+  label: string;
+  startUrl: string;
+  region: string;
+}
+
+export interface ProfileRef {
+  identityCenterId: string;
+  accountId: string;
+  roleName: string;
+}
+
+/** Result type for IPC calls, so errors reach the UI as data instead of rejected promises. */
+export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string };
+
+export interface RendererApi {
+  getSnapshot(): Promise<AppSnapshot>;
+  onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void;
+
+  addIdentityCenter(input: AddIdentityCenterInput): Promise<Result<string>>;
+  renameIdentityCenter(id: string, label: string): Promise<Result>;
+  removeIdentityCenter(id: string): Promise<Result>;
+
+  signIn(id: string): Promise<Result>;
+  cancelSignIn(id: string): Promise<Result>;
+  openVerificationPage(id: string): Promise<Result>;
+  copyVerificationLink(id: string): Promise<Result>;
+  signOut(id: string): Promise<Result>;
+  reloadAccounts(id: string): Promise<Result>;
+
+  setProfileEnabled(ref: ProfileRef, enabled: boolean): Promise<Result>;
+  renameProfile(ref: ProfileRef, profileName: string): Promise<Result>;
+  disableAllProfiles(): Promise<Result>;
+
+  updateSettings(settings: Partial<Settings>): Promise<Result>;
+}
