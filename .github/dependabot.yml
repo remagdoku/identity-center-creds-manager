@@ -8,6 +8,14 @@ updates:
     groups:
       aws-sdk:
         patterns: ['@aws-sdk/*']
+    ignore:
+      # Node.js types follow the Node.js bundled with Electron (Electron 45 ships Node 24). Raise
+      # this together with an Electron upgrade that moves to a newer Node.js line.
+      - dependency-name: '@types/node'
+        versions: ['>=25']
+      # typescript-eslint does not support TypeScript 7 yet (peer range >=4.8.4 <6.1.0).
+      - dependency-name: typescript
+        versions: ['>=7']
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop
