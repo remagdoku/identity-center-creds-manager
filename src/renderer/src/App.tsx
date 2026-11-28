@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { AddIdentityCenterDialog } from './components/AddIdentityCenterDialog';
+import { IdentityCenterDialog } from './components/IdentityCenterDialog';
 import { IdentityCenterPanel } from './components/IdentityCenterPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useSnapshot } from './hooks';
 import { NotificationProvider, useNotifier } from './notifications';
 
@@ -18,7 +19,7 @@ function Shell() {
   const snapshot = useSnapshot();
   const notifier = useNotifier();
   const [selectedId, setSelectedId] = useState<string>();
-  const [dialog, setDialog] = useState<'add' | 'settings'>();
+  const [dialog, setDialog] = useState<'add' | 'edit' | 'settings'>();
 
   if (!snapshot) return <div className="loading">Loading…</div>;
 
@@ -53,6 +54,8 @@ function Shell() {
         </div>
       </header>
 
+      {snapshot.availableUpdate && <UpdateBanner update={snapshot.availableUpdate} />}
+
       <div className="layout">
         <Sidebar
           identityCenters={snapshot.identityCenters}
@@ -62,7 +65,7 @@ function Shell() {
         />
         <main className="content">
           {selected ? (
-            <IdentityCenterPanel key={selected.id} ic={selected} />
+            <IdentityCenterPanel key={selected.id} ic={selected} onEdit={() => setDialog('edit')} />
           ) : (
             <EmptyState onAdd={() => setDialog('add')} />
           )}
@@ -78,13 +81,27 @@ function Shell() {
             OS keychain unavailable: sign-ins are kept in memory only.
           </span>
         )}
-        <span className="version">v{snapshot.appVersion}</span>
+        <span className="version">
+          v{snapshot.appVersion}
+          {snapshot.availableUpdate && (
+            <>
+              {' · '}
+              <button
+                className="inline-link"
+                onClick={() => void notifier.run(window.api.openReleasePage())}
+              >
+                v{snapshot.availableUpdate.version} available
+              </button>
+            </>
+          )}
+        </span>
       </footer>
 
-      {dialog === 'add' && (
-        <AddIdentityCenterDialog
+      {(dialog === 'add' || (dialog === 'edit' && selected)) && (
+        <IdentityCenterDialog
+          {...(dialog === 'edit' && selected && { ic: selected })}
           onClose={() => setDialog(undefined)}
-          onAdded={(id) => {
+          onSaved={(id) => {
             setSelectedId(id);
             setDialog(undefined);
           }}

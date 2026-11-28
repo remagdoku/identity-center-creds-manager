@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CredentialsManager, type IdentityCenterApi } from './credentials-manager';
+import {
+  CredentialsManager,
+  type IdentityCenterApi,
+  type ManagerDependencies,
+} from './credentials-manager';
 import { CredentialsStore } from './credentials-store';
 import type { SsoToken } from './identity-center-client';
 import { SecretStore, type Encryptor } from './secret-store';
@@ -82,10 +86,14 @@ describe('CredentialsManager', () => {
   let now: number;
   let fake: FakeIdentityCenter;
   let opened: string[];
+  let copied: string[];
+  let notifications: string[];
 
   let secrets: SecretStore | undefined;
 
-  const createManager = async (): Promise<CredentialsManager> => {
+  const createManager = async (
+    extra: Partial<ManagerDependencies> = {},
+  ): Promise<CredentialsManager> => {
     await secrets?.whenIdle();
     secrets = await SecretStore.open(path.join(dir, 'sessions.bin'), encryptor);
     return new CredentialsManager({
@@ -94,10 +102,11 @@ describe('CredentialsManager', () => {
       state: new StateStore(path.join(dir, 'state.json')),
       createClient: () => fake,
       openExternal: async (url) => void opened.push(url),
-      copyToClipboard: () => undefined,
-      notify: () => undefined,
+      copyToClipboard: (text) => void copied.push(text),
+      notify: (title) => void notifications.push(title),
       appVersion: 'test',
       now: () => now,
+      ...extra,
     });
   };
 
@@ -128,6 +137,8 @@ describe('CredentialsManager', () => {
     now = Date.parse('2026-06-01T10:00:00Z');
     fake = new FakeIdentityCenter(() => now);
     opened = [];
+    copied = [];
+    notifications = [];
   });
 
   afterEach(async () => {
@@ -277,5 +288,138 @@ describe('CredentialsManager', () => {
     fs.writeFileSync(path.join(dir, 'state.json'), '');
     await (await createManager()).start();
     expect(readCredentials()).toBe('[manual]\naws_access_key_id = AKIAMANUAL\n');
+  });
+
+  it('explains a start URL that the region does not recognise, without throwing', async () => {
+    const manager = await createManager();
+    await manager.start();
+    const icId = manager.addIdentityCenter({
+      label: 'Corp',
+      startUrl: 'https://d-1.awsapps.com/start',
+      region: 'us-east-1',
+    });
+    fake.startDeviceAuthorization.mockRejectedValueOnce(
+      Object.assign(new Error(''), { name: 'InvalidRequestException', $metadata: {} }),
+    );
+    await manager.signIn(icId);
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.session.state).toBe('signed-out');
+    expect(ic?.sessionErrorInConfiguration).toBe(true);
+    expect(ic?.sessionError).toMatch(
+      /IAM Identity Center in us-east-1 did not accept the access portal URL https:\/\/d-1\.awsapps\.com\/start/,
+    );
+  });
+
+  it('editing only the name keeps the session and the profiles', async () => {
+    const { manager, icId } = await signedInManager();
+    await manager.setProfileEnabled(
+      { identityCenterId: icId, accountId: ACCOUNT, roleName: 'Admin' },
+      true,
+    );
+    await manager.updateIdentityCenter(icId, {
+      label: 'Renamed',
+      startUrl: 'https://d-1.awsapps.com/start',
+      region: 'eu-west-1',
+    });
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.label).toBe('Renamed');
+    expect(ic?.session.state).toBe('signed-in');
+    expect(readCredentials()).toContain('[Dev-Account-Admin]');
+  });
+
+  it('editing the region signs out, switches profiles off and registers a new client', async () => {
+    const { manager, icId } = await signedInManager();
+    const ref = { identityCenterId: icId, accountId: ACCOUNT, roleName: 'Admin' };
+    await manager.setProfileEnabled(ref, true);
+    await manager.updateIdentityCenter(icId, {
+      label: 'Corp',
+      startUrl: 'https://d-1.awsapps.com/start',
+      region: 'eu-central-1',
+    });
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.region).toBe('eu-central-1');
+    expect(ic?.session.state).toBe('signed-out');
+    expect(ic?.accounts).toEqual([]);
+    expect(readCredentials()).not.toContain('Dev-Account-Admin');
+
+    await manager.signIn(icId);
+    expect(fake.registerClient).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses to edit an Identity Center into a duplicate of another one', async () => {
+    const { manager, icId } = await signedInManager();
+    manager.addIdentityCenter({
+      label: 'Other',
+      startUrl: 'https://d-2.awsapps.com/start',
+      region: 'eu-west-1',
+    });
+    await expect(
+      manager.updateIdentityCenter(icId, {
+        label: 'Corp',
+        startUrl: 'https://d-2.awsapps.com/start',
+        region: 'eu-west-1',
+      }),
+    ).rejects.toThrow(/already configured/);
+  });
+
+  it('copies the profile name of a role to the clipboard', async () => {
+    const { manager, icId } = await signedInManager();
+    const ref = { identityCenterId: icId, accountId: ACCOUNT, roleName: 'ReadOnly' };
+    expect(manager.copyProfileName(ref)).toBe('Dev-Account-ReadOnly');
+    manager.renameProfile(ref, 'claude-dev');
+    manager.copyProfileName(ref);
+    expect(copied).toEqual(['Dev-Account-ReadOnly', 'claude-dev']);
+  });
+
+  describe('update notice', () => {
+    const release = (version: string) => ({
+      version,
+      url: `https://github.com/remagdoku/identity-center-creds-manager/releases/tag/v${version}`,
+    });
+
+    it('shows a newer release and opens its page', async () => {
+      const manager = await createManager({
+        appVersion: '0.1.1',
+        fetchLatestRelease: async () => release('0.2.0'),
+      });
+      await manager.checkForUpdates();
+      expect(manager.snapshot().availableUpdate).toEqual(release('0.2.0'));
+      // The first check happens while the window is open, so no OS notification.
+      expect(notifications).toEqual([]);
+
+      await manager.openReleasePage();
+      expect(opened).toEqual([release('0.2.0').url]);
+    });
+
+    it('notifies when a later check finds a new release', async () => {
+      let latest = release('0.1.1');
+      const manager = await createManager({
+        appVersion: '0.1.1',
+        fetchLatestRelease: async () => latest,
+      });
+      await manager.checkForUpdates();
+      expect(manager.snapshot().availableUpdate).toBeUndefined();
+
+      latest = release('0.2.0');
+      now += 6 * HOUR;
+      await manager.checkForUpdates();
+      expect(notifications).toEqual(['Update available']);
+    });
+
+    it('stops checking and hides the notice when turned off', async () => {
+      const fetchLatestRelease = vi.fn(async () => release('0.2.0'));
+      const manager = await createManager({ appVersion: '0.1.1', fetchLatestRelease });
+      await manager.checkForUpdates();
+
+      manager.updateSettings({ checkForUpdates: false });
+      expect(manager.snapshot().availableUpdate).toBeUndefined();
+      now += 24 * HOUR;
+      await manager.checkForUpdates();
+      expect(fetchLatestRelease).toHaveBeenCalledTimes(1);
+
+      manager.updateSettings({ checkForUpdates: true });
+      await vi.waitFor(() => expect(manager.snapshot().availableUpdate?.version).toBe('0.2.0'));
+      expect(fetchLatestRelease).toHaveBeenCalledTimes(2);
+    });
   });
 });

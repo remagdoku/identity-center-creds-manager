@@ -21,10 +21,11 @@ export function SettingsDialog({ settings, credentialsFilePath, onClose }: Setti
   const notifier = useNotifier();
   const [clearOnExit, setClearOnExit] = useState(settings.clearOnExit);
   const [template, setTemplate] = useState(settings.profileNameTemplate);
+  const [checkForUpdates, setCheckForUpdates] = useState(settings.checkForUpdates);
 
   const save = async (): Promise<void> => {
     const result = await notifier.run(
-      window.api.updateSettings({ clearOnExit, profileNameTemplate: template }),
+      window.api.updateSettings({ clearOnExit, profileNameTemplate: template, checkForUpdates }),
     );
     if (result.ok) onClose();
   };
@@ -58,6 +59,19 @@ export function SettingsDialog({ settings, credentialsFilePath, onClose }: Setti
           profiles you have not used yet.
         </small>
       </label>
+
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={checkForUpdates}
+          onChange={(event) => setCheckForUpdates(event.target.checked)}
+        />
+        Tell me when a new version is available
+      </label>
+      <small className="muted">
+        Asks GitHub for the latest release when the app starts and every 6 hours. Nothing about your
+        AWS accounts is sent, and nothing is downloaded or installed automatically.
+      </small>
 
       <div className="field">
         <span>Credentials file</span>

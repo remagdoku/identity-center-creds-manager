@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AccountView,
-  AddIdentityCenterInput,
   AppSnapshot,
+  AvailableUpdate,
+  IdentityCenterInput,
   IdentityCenterView,
   ProfileRef,
   ProfileState,
@@ -20,6 +21,8 @@ import {
   type SsoToken,
 } from './identity-center-client';
 import type { SecretStore, StoredSession } from './secret-store';
+import { describeSignInError } from './sign-in-errors';
+import { RELEASES_PAGE_URL, UpdateChecker } from './update-check';
 import type {
   IdentityCenterConfig,
   PersistedState,
@@ -59,6 +62,8 @@ export interface ManagerDependencies {
   copyToClipboard(text: string): void;
   notify(title: string, body: string): void;
   appVersion: string;
+  /** Asks GitHub for the latest release. Without it, update checks are skipped. */
+  fetchLatestRelease?: () => Promise<AvailableUpdate | undefined>;
   now?: () => number;
 }
 
@@ -82,6 +87,8 @@ interface LoadedAccount extends AccountInfo {
 interface IdentityCenterRuntime {
   pending?: PendingSignIn;
   sessionError?: string;
+  /** The session error points at a wrong URL or region. */
+  sessionErrorInConfiguration?: boolean;
   accountsState: IdentityCenterView['accountsState'];
   accountsError?: string;
   accounts: LoadedAccount[];
@@ -145,11 +152,18 @@ export class CredentialsManager {
   private readonly tokenRefreshes = new Map<string, Promise<SsoToken>>();
   private readonly listeners = new Set<(snapshot: AppSnapshot) => void>();
   private readonly now: () => number;
+  private readonly updates?: UpdateChecker;
+  /** The first check happens while the window is open; later ones may find the app in the tray. */
+  private updateCheckedOnce = false;
+  private notifiedUpdate?: string;
   private ticking = false;
 
   constructor(private readonly deps: ManagerDependencies) {
     this.now = deps.now ?? Date.now;
     this.state = deps.state.load();
+    if (deps.fetchLatestRelease) {
+      this.updates = new UpdateChecker(deps.appVersion, deps.fetchLatestRelease, this.now);
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -169,6 +183,7 @@ export class CredentialsManager {
       this.profiles.set(bindingKey(binding), { state: 'activating' });
     }
     this.emit();
+    void this.checkForUpdates();
 
     await Promise.all(
       this.state.identityCenters.map(async (ic) => {
@@ -201,6 +216,7 @@ export class CredentialsManager {
     if (this.ticking) return;
     this.ticking = true;
     try {
+      void this.checkForUpdates();
       this.reconcileWithFile();
       const now = this.now();
       const due = this.state.bindings.filter((binding) => {
@@ -226,6 +242,7 @@ export class CredentialsManager {
   // Snapshot for the renderer
 
   snapshot(): AppSnapshot {
+    const update = this.availableUpdate();
     return {
       identityCenters: this.state.identityCenters.map((ic) => this.identityCenterView(ic)),
       settings: { ...this.state.settings },
@@ -233,16 +250,45 @@ export class CredentialsManager {
       secureStorageAvailable: this.deps.secrets.persistent,
       activeProfileCount: [...this.profiles.values()].filter((p) => p.state === 'active').length,
       appVersion: this.deps.appVersion,
+      ...(update && { availableUpdate: { ...update } }),
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Update notice
+
+  /** Asks GitHub for a newer release when checks are on and the interval has passed. */
+  async checkForUpdates(force = false): Promise<void> {
+    if (!this.updates || !this.state.settings.checkForUpdates) return;
+    const changed = await this.updates.check(force);
+    const firstCheck = !this.updateCheckedOnce;
+    this.updateCheckedOnce = true;
+    if (!changed) return;
+    const update = this.availableUpdate();
+    if (update && !firstCheck && update.version !== this.notifiedUpdate) {
+      this.notifiedUpdate = update.version;
+      this.deps.notify(
+        'Update available',
+        `Version ${update.version} is available. Open the app to download it.`,
+      );
+    }
+    this.emit();
+  }
+
+  /** Opens the GitHub page of the available update (or the releases list) in the browser. */
+  async openReleasePage(): Promise<void> {
+    await this.deps.openExternal(this.availableUpdate()?.url ?? RELEASES_PAGE_URL);
+  }
+
+  private availableUpdate(): AvailableUpdate | undefined {
+    return this.state.settings.checkForUpdates ? this.updates?.availableUpdate : undefined;
   }
 
   // ---------------------------------------------------------------------------------------------
   // Identity Centers
 
-  addIdentityCenter(input: AddIdentityCenterInput): string {
-    if (this.state.identityCenters.some((ic) => ic.startUrl === input.startUrl)) {
-      throw new Error('This Identity Center is already configured.');
-    }
+  addIdentityCenter(input: IdentityCenterInput): string {
+    this.assertUniqueStartUrl(input.startUrl);
     const id = randomUUID();
     this.state.identityCenters.push({ id, ...input });
     this.persist();
@@ -250,8 +296,23 @@ export class CredentialsManager {
     return id;
   }
 
-  renameIdentityCenter(id: string, label: string): void {
-    this.identityCenter(id).label = label;
+  /**
+   * Updates name, URL and region. A different URL or region is a different Identity Center as
+   * far as AWS is concerned: the session and client registration of the old one are dropped and
+   * its profiles are switched off. Profile names are kept.
+   */
+  async updateIdentityCenter(id: string, input: IdentityCenterInput): Promise<void> {
+    const ic = this.identityCenter(id);
+    this.assertUniqueStartUrl(input.startUrl, id);
+    if (ic.startUrl !== input.startUrl || ic.region !== input.region) {
+      await this.signOut(id);
+      this.deps.secrets.delete(id);
+      const runtime = this.runtime(id);
+      runtime.accountsGeneration++;
+      delete runtime.sessionError;
+      delete runtime.sessionErrorInConfiguration;
+    }
+    Object.assign(ic, input);
     this.persist();
     this.emit();
   }
@@ -275,19 +336,22 @@ export class CredentialsManager {
     if (runtime.pending) return;
 
     const client = this.client(ic.region);
-    let registration = await this.ensureRegistration(ic, client);
+    let registration: ClientRegistration;
     let authorization: DeviceAuthorization;
     try {
-      authorization = await client.startDeviceAuthorization(registration, ic.startUrl);
+      ({ registration, authorization } = await this.startDeviceAuthorization(ic, client));
     } catch (error) {
-      if (!(error instanceof Error && error.name === 'InvalidClientException')) throw error;
-      // The stored client registration was revoked or expired early: register a new one.
-      registration = await this.ensureRegistration(ic, client, true);
-      authorization = await client.startDeviceAuthorization(registration, ic.startUrl);
+      // Kept on the panel (not just a toast) so the user can read it and fix the configuration.
+      const described = describeSignInError(error, ic);
+      runtime.sessionError = described.message;
+      runtime.sessionErrorInConfiguration = described.configuration;
+      this.emit();
+      return;
     }
     const pending: PendingSignIn = { authorization, abort: new AbortController() };
     runtime.pending = pending;
     delete runtime.sessionError;
+    delete runtime.sessionErrorInConfiguration;
     this.emit();
 
     await this.deps.openExternal(authorization.verificationUriComplete).catch(() => undefined);
@@ -407,13 +471,52 @@ export class CredentialsManager {
   }
 
   updateSettings(patch: Partial<Settings>): void {
+    const wasChecking = this.state.settings.checkForUpdates;
     Object.assign(this.state.settings, patch);
     this.persist();
+    if (wasChecking && !this.state.settings.checkForUpdates) this.updates?.reset();
     this.emit();
+    if (!wasChecking && this.state.settings.checkForUpdates) void this.checkForUpdates(true);
+  }
+
+  /** Copies the profile name of a role, so it can be pasted into tool configurations. */
+  copyProfileName(ref: ProfileRef): string {
+    this.identityCenter(ref.identityCenterId);
+    const binding = this.state.bindings.find((b) => bindingKey(b) === bindingKey(ref));
+    const profileName = binding?.profileName ?? this.generatedProfileName(ref);
+    this.deps.copyToClipboard(profileName);
+    return profileName;
   }
 
   // ---------------------------------------------------------------------------------------------
   // Internals: sessions
+
+  private async startDeviceAuthorization(
+    ic: IdentityCenterConfig,
+    client: IdentityCenterApi,
+  ): Promise<{ registration: ClientRegistration; authorization: DeviceAuthorization }> {
+    let registration = await this.ensureRegistration(ic, client);
+    try {
+      return {
+        registration,
+        authorization: await client.startDeviceAuthorization(registration, ic.startUrl),
+      };
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'InvalidClientException')) throw error;
+      // The stored client registration was revoked or expired early: register a new one.
+      registration = await this.ensureRegistration(ic, client, true);
+      return {
+        registration,
+        authorization: await client.startDeviceAuthorization(registration, ic.startUrl),
+      };
+    }
+  }
+
+  private assertUniqueStartUrl(startUrl: string, exceptId?: string): void {
+    if (this.state.identityCenters.some((ic) => ic.id !== exceptId && ic.startUrl === startUrl)) {
+      throw new Error('This Identity Center is already configured.');
+    }
+  }
 
   private async ensureRegistration(
     ic: IdentityCenterConfig,
@@ -725,6 +828,7 @@ export class CredentialsManager {
       region: ic.region,
       session: this.sessionStatus(ic),
       ...(runtime.sessionError && { sessionError: runtime.sessionError }),
+      ...(runtime.sessionErrorInConfiguration && { sessionErrorInConfiguration: true }),
       accountsState: runtime.accountsState,
       ...(runtime.accountsError && { accountsError: runtime.accountsError }),
       accounts,

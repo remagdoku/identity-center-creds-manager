@@ -47,7 +47,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 **Build provenance.** Each file is attested by GitHub Actions. With the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify IdentityCenterCredsManager-Setup-x64.exe --repo <owner>/identity-center-creds-manager
+gh attestation verify IdentityCenterCredsManager-Setup-x64.exe --repo remagdoku/identity-center-creds-manager
 ```
 
 A successful verification proves the file was built by the release workflow from this repository's
@@ -130,7 +130,7 @@ they expire, and the app also removes leftovers the next time it starts.
 Requirements: [Node.js](https://nodejs.org/) 22 or later and Git.
 
 ```bash
-git clone https://github.com/<owner>/identity-center-creds-manager.git
+git clone https://github.com/remagdoku/identity-center-creds-manager.git
 cd identity-center-creds-manager
 npm ci
 npm test

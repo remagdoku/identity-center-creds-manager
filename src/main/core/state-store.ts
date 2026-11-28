@@ -29,6 +29,7 @@ export interface PersistedState {
 export const DEFAULT_SETTINGS: Settings = {
   clearOnExit: true,
   profileNameTemplate: '{account}-{role}',
+  checkForUpdates: true,
 };
 
 export function emptyState(): PersistedState {
@@ -68,6 +69,9 @@ export function parseState(text: string): PersistedState {
   }
   const settings = raw.settings as Partial<Settings> | undefined;
   if (typeof settings?.clearOnExit === 'boolean') state.settings.clearOnExit = settings.clearOnExit;
+  if (typeof settings?.checkForUpdates === 'boolean') {
+    state.settings.checkForUpdates = settings.checkForUpdates;
+  }
   if (isString(settings?.profileNameTemplate)) {
     state.settings.profileNameTemplate = settings.profileNameTemplate;
   }

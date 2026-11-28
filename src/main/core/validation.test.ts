@@ -4,7 +4,7 @@ import {
   inferRegionFromStartUrl,
   renderProfileName,
   slugify,
-  validateAddIdentityCenter,
+  validateIdentityCenterInput,
   validateProfileRef,
   validateSettingsPatch,
   validateStartUrl,
@@ -22,12 +22,15 @@ describe('validateStartUrl', () => {
     );
   });
 
-  it.each(['http://x.awsapps.com/start', 'not a url', 'https://user:pw@x.awsapps.com/start', 42])(
-    'rejects %j',
-    (value) => {
-      expect(() => validateStartUrl(value)).toThrow(ValidationError);
-    },
-  );
+  it.each([
+    'http://x.awsapps.com/start',
+    'not a url',
+    'https://user:pw@x.awsapps.com/start',
+    'https://eu-west-1.console.aws.amazon.com/singlesignon/home',
+    42,
+  ])('rejects %j', (value) => {
+    expect(() => validateStartUrl(value)).toThrow(ValidationError);
+  });
 });
 
 describe('inferRegionFromStartUrl', () => {
@@ -39,29 +42,39 @@ describe('inferRegionFromStartUrl', () => {
   });
 });
 
-describe('validateAddIdentityCenter', () => {
+describe('validateIdentityCenterInput', () => {
   it('normalises the region and rejects bad input', () => {
     expect(
-      validateAddIdentityCenter({
+      validateIdentityCenterInput({
         label: ' Corp ',
         startUrl: 'https://d-1.awsapps.com/start',
         region: 'EU-WEST-1',
       }),
     ).toEqual({ label: 'Corp', startUrl: 'https://d-1.awsapps.com/start', region: 'eu-west-1' });
     expect(() =>
-      validateAddIdentityCenter({
+      validateIdentityCenterInput({
         label: '',
         startUrl: 'https://d-1.awsapps.com/start',
         region: 'eu-west-1',
       }),
     ).toThrow(ValidationError);
     expect(() =>
-      validateAddIdentityCenter({
+      validateIdentityCenterInput({
         label: 'x',
         startUrl: 'https://d-1.awsapps.com/start',
         region: 'mars',
       }),
     ).toThrow(ValidationError);
+  });
+
+  it('rejects a region that contradicts the one in a new-style portal URL', () => {
+    expect(() =>
+      validateIdentityCenterInput({
+        label: 'x',
+        startUrl: 'https://ssoins-abc.portal.eu-west-1.app.aws',
+        region: 'us-east-1',
+      }),
+    ).toThrow(/belongs to eu-west-1, but the region is set to us-east-1/);
   });
 });
 
@@ -108,6 +121,11 @@ describe('profile names', () => {
         role: 'AdministratorAccess',
       }),
     ).toBe('Corp-Shared-Services-AdministratorAccess');
+  });
+
+  it('validates the update check setting', () => {
+    expect(validateSettingsPatch({ checkForUpdates: false })).toEqual({ checkForUpdates: false });
+    expect(() => validateSettingsPatch({ checkForUpdates: 'no' })).toThrow(/true or false/);
   });
 
   it('validates the template in a settings patch', () => {

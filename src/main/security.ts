@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, net, protocol, shell, type Session, type WebFrameMain } from 'electron';
+import { RELEASES_PAGE_URL } from './core/update-check';
 
 /**
  * The renderer is served from a custom `app://renderer/` origin instead of `file://`, so that the
@@ -90,12 +91,18 @@ export function lockDownWebContents(): void {
   });
 }
 
-/** Opens an AWS sign-in URL in the user's default browser after checking it really is AWS. */
+/**
+ * Opens a URL in the user's default browser after checking it is an AWS sign-in page or this
+ * app's own GitHub releases page.
+ */
 export async function openTrustedExternal(rawUrl: string): Promise<void> {
   const url = new URL(rawUrl);
+  const href = url.toString();
   const trusted =
     url.protocol === 'https:' &&
-    TRUSTED_EXTERNAL_HOST_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix));
+    (TRUSTED_EXTERNAL_HOST_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix)) ||
+      href === RELEASES_PAGE_URL ||
+      href.startsWith(`${RELEASES_PAGE_URL}/`));
   if (!trusted) throw new Error(`Refusing to open untrusted URL ${url.origin}.`);
   await shell.openExternal(url.toString());
 }

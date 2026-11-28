@@ -10,6 +10,15 @@ export interface Settings {
   clearOnExit: boolean;
   /** Template for new profile names. Tokens: {account}, {accountId}, {role}, {ic}. */
   profileNameTemplate: string;
+  /** Ask GitHub every few hours whether a newer release exists. Nothing is installed. */
+  checkForUpdates: boolean;
+}
+
+/** A newer release published on GitHub. */
+export interface AvailableUpdate {
+  version: string;
+  /** Release page on GitHub, built by the main process (never taken from the network). */
+  url: string;
 }
 
 export type SessionStatus =
@@ -58,6 +67,8 @@ export interface IdentityCenterView {
   session: SessionStatus;
   /** Last sign-in / session error, shown until the next successful sign-in. */
   sessionError?: string;
+  /** The session error is most likely caused by a wrong access portal URL or region. */
+  sessionErrorInConfiguration?: boolean;
   accountsState: 'idle' | 'loading' | 'loaded' | 'error';
   accountsError?: string;
   accounts: AccountView[];
@@ -71,9 +82,12 @@ export interface AppSnapshot {
   secureStorageAvailable: boolean;
   activeProfileCount: number;
   appVersion: string;
+  /** Set when update checks are on and GitHub has a newer release. */
+  availableUpdate?: AvailableUpdate;
 }
 
-export interface AddIdentityCenterInput {
+/** Connection settings of an Identity Center, used both to add and to edit one. */
+export interface IdentityCenterInput {
   label: string;
   startUrl: string;
   region: string;
@@ -92,8 +106,9 @@ export interface RendererApi {
   getSnapshot(): Promise<AppSnapshot>;
   onSnapshot(listener: (snapshot: AppSnapshot) => void): () => void;
 
-  addIdentityCenter(input: AddIdentityCenterInput): Promise<Result<string>>;
-  renameIdentityCenter(id: string, label: string): Promise<Result>;
+  addIdentityCenter(input: IdentityCenterInput): Promise<Result<string>>;
+  /** Changing the URL or region signs out and switches off the Identity Center's profiles. */
+  updateIdentityCenter(id: string, input: IdentityCenterInput): Promise<Result>;
   removeIdentityCenter(id: string): Promise<Result>;
 
   signIn(id: string): Promise<Result>;
@@ -105,7 +120,10 @@ export interface RendererApi {
 
   setProfileEnabled(ref: ProfileRef, enabled: boolean): Promise<Result>;
   renameProfile(ref: ProfileRef, profileName: string): Promise<Result>;
+  copyProfileName(ref: ProfileRef): Promise<Result<string>>;
   disableAllProfiles(): Promise<Result>;
 
   updateSettings(settings: Partial<Settings>): Promise<Result>;
+  /** Opens the GitHub page of the available update in the default browser. */
+  openReleasePage(): Promise<Result>;
 }

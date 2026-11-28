@@ -3,10 +3,9 @@ import { IpcChannels } from '../shared/ipc';
 import type { Result } from '../shared/types';
 import type { CredentialsManager } from './core/credentials-manager';
 import {
-  validateAddIdentityCenter,
   validateBoolean,
   validateId,
-  validateLabel,
+  validateIdentityCenterInput,
   validateProfileName,
   validateProfileRef,
   validateSettingsPatch,
@@ -37,10 +36,10 @@ export function registerIpcHandlers(manager: CredentialsManager): void {
   });
 
   handle(IpcChannels.addIdentityCenter, (input) =>
-    manager.addIdentityCenter(validateAddIdentityCenter(input)),
+    manager.addIdentityCenter(validateIdentityCenterInput(input)),
   );
-  handle(IpcChannels.renameIdentityCenter, (id, label) =>
-    manager.renameIdentityCenter(validateId(id), validateLabel(label)),
+  handle(IpcChannels.updateIdentityCenter, (id, input) =>
+    manager.updateIdentityCenter(validateId(id), validateIdentityCenterInput(input)),
   );
   handle(IpcChannels.removeIdentityCenter, (id) => manager.removeIdentityCenter(validateId(id)));
 
@@ -57,8 +56,10 @@ export function registerIpcHandlers(manager: CredentialsManager): void {
   handle(IpcChannels.renameProfile, (ref, name) =>
     manager.renameProfile(validateProfileRef(ref), validateProfileName(name)),
   );
+  handle(IpcChannels.copyProfileName, (ref) => manager.copyProfileName(validateProfileRef(ref)));
   handle(IpcChannels.disableAllProfiles, () => manager.disableAllProfiles());
   handle(IpcChannels.updateSettings, (patch) =>
     manager.updateSettings(validateSettingsPatch(patch)),
   );
+  handle(IpcChannels.openReleasePage, () => manager.openReleasePage());
 }

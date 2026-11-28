@@ -3,7 +3,7 @@ export const IpcChannels = {
   getSnapshot: 'app:get-snapshot',
   snapshot: 'app:snapshot',
   addIdentityCenter: 'ic:add',
-  renameIdentityCenter: 'ic:rename',
+  updateIdentityCenter: 'ic:update',
   removeIdentityCenter: 'ic:remove',
   signIn: 'ic:sign-in',
   cancelSignIn: 'ic:cancel-sign-in',
@@ -13,6 +13,8 @@ export const IpcChannels = {
   reloadAccounts: 'ic:reload-accounts',
   setProfileEnabled: 'profile:set-enabled',
   renameProfile: 'profile:rename',
+  copyProfileName: 'profile:copy-name',
   disableAllProfiles: 'profile:disable-all',
   updateSettings: 'settings:update',
+  openReleasePage: 'app:open-release-page',
 } as const;
