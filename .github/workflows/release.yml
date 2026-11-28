@@ -2,9 +2,14 @@ name: Release
 
 # Push a tag such as v0.1.1 (matching package.json) to build the installers on every platform and
 # publish them as a GitHub release with SHA-256 checksums and build provenance attestations.
+#
+# Run it by hand (Actions → Release → Run workflow, or `gh workflow run release.yml --ref <branch>`)
+# for a dry run: it builds the installers, downloads them and computes the checksums like a real
+# release, but creates no attestation and no release.
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,13 +28,14 @@ jobs:
             platform: linux
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Check that the tag matches package.json
+        if: github.event_name == 'push'
         shell: bash
         run: |
           expected="v$(node -p "require('./package.json').version")"
@@ -44,7 +50,7 @@ jobs:
         env:
           # Builds are unsigned until signing certificates are configured as repository secrets.
           CSC_IDENTITY_AUTO_DISCOVERY: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.platform }}
           path: |
@@ -53,6 +59,8 @@ jobs:
             dist/*.AppImage
             dist/*.deb
           if-no-files-found: error
+          # Dry-run installers are only kept for a week (0 = the repository default).
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 0 }}
 
   publish:
     needs: build
@@ -62,8 +70,8 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: release
           pattern: installers-*
@@ -72,10 +80,12 @@ jobs:
         working-directory: release
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: release/*
       - name: Extract release notes from CHANGELOG.md
+        if: github.event_name == 'push'
         run: |
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '/^## \[/ { p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
@@ -91,6 +101,7 @@ jobs:
             echo "Verify a download with \`SHA256SUMS.txt\` or \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
           } >> notes.md
       - name: Create GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
