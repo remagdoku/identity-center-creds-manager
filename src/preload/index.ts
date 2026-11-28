@@ -33,6 +33,7 @@ const api: RendererApi = {
   disableAllProfiles: () => ipcRenderer.invoke(IpcChannels.disableAllProfiles),
 
   updateSettings: (patch) => ipcRenderer.invoke(IpcChannels.updateSettings, patch),
+  openReleasePage: () => ipcRenderer.invoke(IpcChannels.openReleasePage),
 };
 
 contextBridge.exposeInMainWorld('api', api);

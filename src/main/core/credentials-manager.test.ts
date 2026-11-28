@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CredentialsManager, type IdentityCenterApi } from './credentials-manager';
+import {
+  CredentialsManager,
+  type IdentityCenterApi,
+  type ManagerDependencies,
+} from './credentials-manager';
 import { CredentialsStore } from './credentials-store';
 import type { SsoToken } from './identity-center-client';
 import { SecretStore, type Encryptor } from './secret-store';
@@ -83,10 +87,13 @@ describe('CredentialsManager', () => {
   let fake: FakeIdentityCenter;
   let opened: string[];
   let copied: string[];
+  let notifications: string[];
 
   let secrets: SecretStore | undefined;
 
-  const createManager = async (): Promise<CredentialsManager> => {
+  const createManager = async (
+    extra: Partial<ManagerDependencies> = {},
+  ): Promise<CredentialsManager> => {
     await secrets?.whenIdle();
     secrets = await SecretStore.open(path.join(dir, 'sessions.bin'), encryptor);
     return new CredentialsManager({
@@ -96,9 +103,10 @@ describe('CredentialsManager', () => {
       createClient: () => fake,
       openExternal: async (url) => void opened.push(url),
       copyToClipboard: (text) => void copied.push(text),
-      notify: () => undefined,
+      notify: (title) => void notifications.push(title),
       appVersion: 'test',
       now: () => now,
+      ...extra,
     });
   };
 
@@ -130,6 +138,7 @@ describe('CredentialsManager', () => {
     fake = new FakeIdentityCenter(() => now);
     opened = [];
     copied = [];
+    notifications = [];
   });
 
   afterEach(async () => {
@@ -360,5 +369,57 @@ describe('CredentialsManager', () => {
     manager.renameProfile(ref, 'claude-dev');
     manager.copyProfileName(ref);
     expect(copied).toEqual(['Dev-Account-ReadOnly', 'claude-dev']);
+  });
+
+  describe('update notice', () => {
+    const release = (version: string) => ({
+      version,
+      url: `https://github.com/remagdoku/identity-center-creds-manager/releases/tag/v${version}`,
+    });
+
+    it('shows a newer release and opens its page', async () => {
+      const manager = await createManager({
+        appVersion: '0.1.1',
+        fetchLatestRelease: async () => release('0.2.0'),
+      });
+      await manager.checkForUpdates();
+      expect(manager.snapshot().availableUpdate).toEqual(release('0.2.0'));
+      // The first check happens while the window is open, so no OS notification.
+      expect(notifications).toEqual([]);
+
+      await manager.openReleasePage();
+      expect(opened).toEqual([release('0.2.0').url]);
+    });
+
+    it('notifies when a later check finds a new release', async () => {
+      let latest = release('0.1.1');
+      const manager = await createManager({
+        appVersion: '0.1.1',
+        fetchLatestRelease: async () => latest,
+      });
+      await manager.checkForUpdates();
+      expect(manager.snapshot().availableUpdate).toBeUndefined();
+
+      latest = release('0.2.0');
+      now += 6 * HOUR;
+      await manager.checkForUpdates();
+      expect(notifications).toEqual(['Update available']);
+    });
+
+    it('stops checking and hides the notice when turned off', async () => {
+      const fetchLatestRelease = vi.fn(async () => release('0.2.0'));
+      const manager = await createManager({ appVersion: '0.1.1', fetchLatestRelease });
+      await manager.checkForUpdates();
+
+      manager.updateSettings({ checkForUpdates: false });
+      expect(manager.snapshot().availableUpdate).toBeUndefined();
+      now += 24 * HOUR;
+      await manager.checkForUpdates();
+      expect(fetchLatestRelease).toHaveBeenCalledTimes(1);
+
+      manager.updateSettings({ checkForUpdates: true });
+      await vi.waitFor(() => expect(manager.snapshot().availableUpdate?.version).toBe('0.2.0'));
+      expect(fetchLatestRelease).toHaveBeenCalledTimes(2);
+    });
   });
 });

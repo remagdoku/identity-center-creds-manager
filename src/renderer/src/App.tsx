@@ -3,6 +3,7 @@ import { IdentityCenterDialog } from './components/IdentityCenterDialog';
 import { IdentityCenterPanel } from './components/IdentityCenterPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useSnapshot } from './hooks';
 import { NotificationProvider, useNotifier } from './notifications';
 
@@ -53,6 +54,8 @@ function Shell() {
         </div>
       </header>
 
+      {snapshot.availableUpdate && <UpdateBanner update={snapshot.availableUpdate} />}
+
       <div className="layout">
         <Sidebar
           identityCenters={snapshot.identityCenters}
@@ -78,7 +81,20 @@ function Shell() {
             OS keychain unavailable: sign-ins are kept in memory only.
           </span>
         )}
-        <span className="version">v{snapshot.appVersion}</span>
+        <span className="version">
+          v{snapshot.appVersion}
+          {snapshot.availableUpdate && (
+            <>
+              {' · '}
+              <button
+                className="inline-link"
+                onClick={() => void notifier.run(window.api.openReleasePage())}
+              >
+                v{snapshot.availableUpdate.version} available
+              </button>
+            </>
+          )}
+        </span>
       </footer>
 
       {(dialog === 'add' || (dialog === 'edit' && selected)) && (

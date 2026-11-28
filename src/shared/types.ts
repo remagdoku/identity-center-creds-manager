@@ -10,6 +10,15 @@ export interface Settings {
   clearOnExit: boolean;
   /** Template for new profile names. Tokens: {account}, {accountId}, {role}, {ic}. */
   profileNameTemplate: string;
+  /** Ask GitHub every few hours whether a newer release exists. Nothing is installed. */
+  checkForUpdates: boolean;
+}
+
+/** A newer release published on GitHub. */
+export interface AvailableUpdate {
+  version: string;
+  /** Release page on GitHub, built by the main process (never taken from the network). */
+  url: string;
 }
 
 export type SessionStatus =
@@ -73,6 +82,8 @@ export interface AppSnapshot {
   secureStorageAvailable: boolean;
   activeProfileCount: number;
   appVersion: string;
+  /** Set when update checks are on and GitHub has a newer release. */
+  availableUpdate?: AvailableUpdate;
 }
 
 /** Connection settings of an Identity Center, used both to add and to edit one. */
@@ -113,4 +124,6 @@ export interface RendererApi {
   disableAllProfiles(): Promise<Result>;
 
   updateSettings(settings: Partial<Settings>): Promise<Result>;
+  /** Opens the GitHub page of the available update in the default browser. */
+  openReleasePage(): Promise<Result>;
 }

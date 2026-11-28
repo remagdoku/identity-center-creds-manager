@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AccountView,
   AppSnapshot,
+  AvailableUpdate,
   IdentityCenterInput,
   IdentityCenterView,
   ProfileRef,
@@ -21,6 +22,7 @@ import {
 } from './identity-center-client';
 import type { SecretStore, StoredSession } from './secret-store';
 import { describeSignInError } from './sign-in-errors';
+import { RELEASES_PAGE_URL, UpdateChecker } from './update-check';
 import type {
   IdentityCenterConfig,
   PersistedState,
@@ -60,6 +62,8 @@ export interface ManagerDependencies {
   copyToClipboard(text: string): void;
   notify(title: string, body: string): void;
   appVersion: string;
+  /** Asks GitHub for the latest release. Without it, update checks are skipped. */
+  fetchLatestRelease?: () => Promise<AvailableUpdate | undefined>;
   now?: () => number;
 }
 
@@ -148,11 +152,18 @@ export class CredentialsManager {
   private readonly tokenRefreshes = new Map<string, Promise<SsoToken>>();
   private readonly listeners = new Set<(snapshot: AppSnapshot) => void>();
   private readonly now: () => number;
+  private readonly updates?: UpdateChecker;
+  /** The first check happens while the window is open; later ones may find the app in the tray. */
+  private updateCheckedOnce = false;
+  private notifiedUpdate?: string;
   private ticking = false;
 
   constructor(private readonly deps: ManagerDependencies) {
     this.now = deps.now ?? Date.now;
     this.state = deps.state.load();
+    if (deps.fetchLatestRelease) {
+      this.updates = new UpdateChecker(deps.appVersion, deps.fetchLatestRelease, this.now);
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -172,6 +183,7 @@ export class CredentialsManager {
       this.profiles.set(bindingKey(binding), { state: 'activating' });
     }
     this.emit();
+    void this.checkForUpdates();
 
     await Promise.all(
       this.state.identityCenters.map(async (ic) => {
@@ -204,6 +216,7 @@ export class CredentialsManager {
     if (this.ticking) return;
     this.ticking = true;
     try {
+      void this.checkForUpdates();
       this.reconcileWithFile();
       const now = this.now();
       const due = this.state.bindings.filter((binding) => {
@@ -229,6 +242,7 @@ export class CredentialsManager {
   // Snapshot for the renderer
 
   snapshot(): AppSnapshot {
+    const update = this.availableUpdate();
     return {
       identityCenters: this.state.identityCenters.map((ic) => this.identityCenterView(ic)),
       settings: { ...this.state.settings },
@@ -236,7 +250,38 @@ export class CredentialsManager {
       secureStorageAvailable: this.deps.secrets.persistent,
       activeProfileCount: [...this.profiles.values()].filter((p) => p.state === 'active').length,
       appVersion: this.deps.appVersion,
+      ...(update && { availableUpdate: { ...update } }),
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Update notice
+
+  /** Asks GitHub for a newer release when checks are on and the interval has passed. */
+  async checkForUpdates(force = false): Promise<void> {
+    if (!this.updates || !this.state.settings.checkForUpdates) return;
+    const changed = await this.updates.check(force);
+    const firstCheck = !this.updateCheckedOnce;
+    this.updateCheckedOnce = true;
+    if (!changed) return;
+    const update = this.availableUpdate();
+    if (update && !firstCheck && update.version !== this.notifiedUpdate) {
+      this.notifiedUpdate = update.version;
+      this.deps.notify(
+        'Update available',
+        `Version ${update.version} is available. Open the app to download it.`,
+      );
+    }
+    this.emit();
+  }
+
+  /** Opens the GitHub page of the available update (or the releases list) in the browser. */
+  async openReleasePage(): Promise<void> {
+    await this.deps.openExternal(this.availableUpdate()?.url ?? RELEASES_PAGE_URL);
+  }
+
+  private availableUpdate(): AvailableUpdate | undefined {
+    return this.state.settings.checkForUpdates ? this.updates?.availableUpdate : undefined;
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -426,9 +471,12 @@ export class CredentialsManager {
   }
 
   updateSettings(patch: Partial<Settings>): void {
+    const wasChecking = this.state.settings.checkForUpdates;
     Object.assign(this.state.settings, patch);
     this.persist();
+    if (wasChecking && !this.state.settings.checkForUpdates) this.updates?.reset();
     this.emit();
+    if (!wasChecking && this.state.settings.checkForUpdates) void this.checkForUpdates(true);
   }
 
   /** Copies the profile name of a role, so it can be pasted into tool configurations. */

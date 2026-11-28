@@ -74,8 +74,32 @@ button {
 
 .app {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* Top bar, optional update banner, content, status bar. */
+  grid-template-rows: auto auto 1fr auto;
   height: 100vh;
+}
+
+.app > .layout {
+  grid-row: 3;
+}
+
+.app > .statusbar {
+  grid-row: 4;
+}
+
+/* Update banner */
+.update-banner {
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+
+.update-banner > span {
+  flex: 1;
 }
 
 /* Top bar */

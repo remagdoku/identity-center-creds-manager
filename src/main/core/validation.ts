@@ -126,6 +126,8 @@ export function validateSettingsPatch(value: unknown): Partial<Settings> {
   const patch: Partial<Settings> = {};
   if ('clearOnExit' in input)
     patch.clearOnExit = validateBoolean(input['clearOnExit'], 'clearOnExit');
+  if ('checkForUpdates' in input)
+    patch.checkForUpdates = validateBoolean(input['checkForUpdates'], 'checkForUpdates');
   if ('profileNameTemplate' in input) {
     const template = asString(input['profileNameTemplate'], 'Profile name template');
     const sample = renderProfileName(template, {

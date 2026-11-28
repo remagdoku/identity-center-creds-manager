@@ -47,6 +47,7 @@ on each platform.
 - Lives in the system tray; the tray icon turns orange while any credentials are in the file.
 - Optionally switches every profile off when the app quits (on by default).
 - If you delete a managed profile from the file by hand, the app treats it as switched off.
+- Tells you when a new version is published on GitHub. It never downloads or installs anything by itself.
 
 ## How it works
 
@@ -131,7 +132,8 @@ A quick check from the agent's point of view: `aws configure list-profiles` and
 | Identity Center tokens               | Kept in the main process only, persisted encrypted with Electron `safeStorage` (DPAPI on Windows, Keychain on macOS, libsecret/KWallet on Linux). If no OS keychain is available (e.g. Linux `basic_text`), they are kept in memory only and never written in plain text. |
 | The UI                               | The renderer is sandboxed with context isolation and no Node.js access, served from a custom `app://` origin with a strict Content-Security-Policy. It receives metadata only: no token or key ever reaches it.                                                           |
 | IPC                                  | A fixed set of functions exposed through `contextBridge`; every call checks the sender frame and validates its arguments in the main process.                                                                                                                             |
-| Navigation and external links        | All navigation, pop-ups and `<webview>` are blocked; the only external URL ever opened is the AWS device sign-in page, after checking it is an `https` AWS domain.                                                                                                        |
+| Navigation and external links        | All navigation, pop-ups and `<webview>` are blocked. The only external URLs ever opened are the AWS device sign-in page (after checking it is an `https` AWS domain) and this project's GitHub releases page.                                                             |
+| Update notice                        | The main process asks the GitHub API for the latest release at start-up and every 6 hours, without cookies or any account data, and only reads the version number from the answer. Nothing is downloaded or installed. It can be turned off in Settings.                  |
 | The Electron binary                  | Packaged with [fuses](https://www.electronjs.org/docs/latest/tutorial/fuses): no `ELECTRON_RUN_AS_NODE`, no `NODE_OPTIONS`, no inspector flags, ASAR integrity validation, ASAR-only loading.                                                                             |
 | Leftovers after a crash              | On start, managed sections that are not switched on are removed.                                                                                                                                                                                                          |
 | Two instances fighting over the file | A single-instance lock is enforced.                                                                                                                                                                                                                                       |
@@ -162,8 +164,11 @@ Linux, verifying downloads, uninstalling and building from source.
 4. Closing the window keeps the app in the tray so credentials keep being renewed. Use **Quit** in the tray
    menu to exit.
 
-Settings: whether to switch everything off on quit, and the profile name template (`{account}`,
-`{accountId}`, `{role}`, `{ic}`). The credentials file location follows `AWS_SHARED_CREDENTIALS_FILE`
+Settings: whether to switch everything off on quit, the profile name template (`{account}`,
+`{accountId}`, `{role}`, `{ic}`) and whether to be told about new versions.
+
+When a new version is out, a bar at the top and a link in the status bar take you to its GitHub release;
+download the installer and run it over the current one. Identity Centers, profiles and sign-ins are kept. The credentials file location follows `AWS_SHARED_CREDENTIALS_FILE`
 like the AWS CLI does.
 
 ## Related projects
