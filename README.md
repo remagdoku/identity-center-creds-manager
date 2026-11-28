@@ -1,10 +1,10 @@
 # Identity Center Creds Manager
 
-A small desktop app that lets you **switch AWS IAM Identity Center permission sets on and off** in your
-local shared credentials file (`~/.aws/credentials`).
+**An AWS credentials kill switch for AI agents.** A small desktop app that lets you switch AWS IAM
+Identity Center permission sets on and off in your local shared credentials file (`~/.aws/credentials`).
 
 It is built for the situation where you hand AWS access to a tool you do not fully control (an AI
-assistant using the AWS MCP server, a script, a CLI) and you want a simple, visible kill switch:
+assistant using the AWS MCP server, a coding agent, a script) and you want a simple, visible kill switch:
 
 - Want the assistant to use `ReadOnly` in the dev account? Switch it on.
 - Need to give it `AdministratorAccess` for ten minutes? Switch that on.
@@ -79,6 +79,29 @@ Point any tool at a profile with the usual mechanisms, for example:
 
 When the profile is switched off, the tool simply stops finding credentials for it.
 
+## Make the switch the only way in
+
+The app controls one door: the profiles it writes to the credentials file. The AWS SDKs and CLI look for
+credentials in many other places, and an agent that can run commands on your machine can use any of
+them. For the switch to mean something, make sure the agent finds nothing else:
+
+- **Environment variables.** No `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` in the
+  agent's environment, and `AWS_PROFILE` only pointing at a profile managed by this app.
+- **Long-lived keys.** No IAM user access keys in `~/.aws/credentials` (including `[default]`). If you need
+  them, keep them in a different file or a secrets manager.
+- **Other sign-in sessions.** Profiles in `~/.aws/config` using `sso_session` / `sso_start_url` can still be
+  used after `aws sso login`, because the CLI caches a token in `~/.aws/sso/cache` that any process running
+  as you can use to get new credentials. The same applies to `aws login` sessions and `credential_process`
+  entries. Run `aws sso logout` (and avoid those profiles) while an agent is working. This app does **not**
+  write to those caches: its own Identity Center session is kept encrypted in its own store.
+- **Machine roles.** On EC2, ECS, or similar, the instance or task role is always available through
+  the metadata endpoint.
+- **Everything switched on is visible.** A tool that reads the credentials file sees every profile that is
+  switched on, not only the one in `AWS_PROFILE`. Switch on only what you are comfortable handing out.
+
+A quick check from the agent's point of view: `aws configure list-profiles` and
+`aws sts get-caller-identity --profile <name>` should only succeed for profiles you switched on.
+
 ## Security model
 
 | Concern                              | How it is handled                                                                                                                                                                                                                                                         |
@@ -127,6 +150,17 @@ electron-builder, so Windows SmartScreen and macOS Gatekeeper will warn on first
 Settings: whether to switch everything off on quit, and the profile name template (`{account}`,
 `{accountId}`, `{role}`, `{ic}`). The credentials file location follows `AWS_SHARED_CREDENTIALS_FILE`
 like the AWS CLI does.
+
+## Related projects
+
+- [Leapp](https://github.com/Noovolari/leapp) pioneered the desktop "start / stop session" approach to
+  cloud credentials and supports more providers and auth methods. Its company shut down in 2024 and the
+  project now continues through community forks such as
+  [freeleapp](https://github.com/kannanr/freeleapp). This app is narrower on purpose: Identity Center only,
+  a small codebase you can audit, and a design centred on limiting what automated tools can reach.
+- [aws-sso-cli](https://github.com/synfinatic/aws-sso-cli), [Granted](https://github.com/common-fate/granted)
+  and [yawsso](https://github.com/victorskl/yawsso) are command-line tools for working with Identity Center
+  profiles. They are a better fit if you mainly want fast role switching in a terminal.
 
 ## Development
 
