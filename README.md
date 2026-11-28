@@ -15,6 +15,25 @@ session lasts. Profiles you maintain by hand are never touched.
 
 ![Toggle icon](build/icon.png)
 
+## Download
+
+Get the installer for your platform from the **[latest release](../../releases/latest)**:
+
+| Platform                 | Installer                                                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Windows 10/11 (x64)      | [IdentityCenterCredsManager-Setup-x64.exe](../../releases/latest/download/IdentityCenterCredsManager-Setup-x64.exe)     |
+| Windows 11 on Arm        | [IdentityCenterCredsManager-Setup-arm64.exe](../../releases/latest/download/IdentityCenterCredsManager-Setup-arm64.exe) |
+| macOS, Apple silicon     | [IdentityCenterCredsManager-arm64.dmg](../../releases/latest/download/IdentityCenterCredsManager-arm64.dmg)             |
+| macOS, Intel             | [IdentityCenterCredsManager-x64.dmg](../../releases/latest/download/IdentityCenterCredsManager-x64.dmg)                 |
+| Linux (AppImage, x86_64) | [IdentityCenterCredsManager-x86_64.AppImage](../../releases/latest/download/IdentityCenterCredsManager-x86_64.AppImage) |
+| Debian / Ubuntu (amd64)  | [identity-center-creds-manager_amd64.deb](../../releases/latest/download/identity-center-creds-manager_amd64.deb)       |
+
+Older versions are on the [releases page](../../releases). Every release includes `SHA256SUMS.txt`
+and a build provenance attestation so you can verify what you downloaded. The builds are not code-signed
+yet, so Windows and macOS will warn the first time you open them: the
+**[installation guide](docs/INSTALL.md)** explains how to verify the download and get past that warning
+on each platform.
+
 ## Features
 
 - Several Identity Centers at once (different organisations, customers, governance accounts).
@@ -124,17 +143,10 @@ use short session durations on your permission sets for this kind of usage, and 
 
 See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
 
-## Installing
+## Installation
 
-Download the installer for your platform from the releases page, or build it yourself:
-
-```bash
-npm ci
-npm run package        # current platform; or package:win / package:mac / package:linux
-```
-
-Installers are written to `dist/`. Builds are not code-signed unless you configure signing for
-electron-builder, so Windows SmartScreen and macOS Gatekeeper will warn on first launch.
+See the **[installation guide](docs/INSTALL.md)** for step-by-step instructions on Windows, macOS and
+Linux, verifying downloads, uninstalling and building from source.
 
 ## Using it
 
