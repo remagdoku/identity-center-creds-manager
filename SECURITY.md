@@ -28,6 +28,8 @@ Out of scope:
 
 - the inherent fact that role credentials remain valid until they expire after being removed from the file
   (documented in the README),
+- access through credential sources the app does not manage (environment variables, long-lived keys, other
+  sign-in caches, instance roles; see "Make the switch the only way in" in the README),
 - attacks that require an attacker who already controls your user account or your machine,
 - missing code signing on unofficial builds.
 
