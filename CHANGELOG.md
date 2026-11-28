@@ -14,6 +14,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Collapsible accounts, plus "Collapse all" / "Expand all", so long lists of permission sets stay manageable.
   The layout is remembered per Identity Center.
 - Copy button next to each profile name, to paste it as `AWS_PROFILE` in tool configurations.
+- New version notice: the app asks GitHub for the latest release at start-up and every 6 hours and, when
+  there is a newer one, shows a bar with a link to download it (plus a desktop notification if it is found
+  while the app is in the tray). Nothing is downloaded or installed automatically. Can be turned off in
+  Settings.
 
 ### Changed
 

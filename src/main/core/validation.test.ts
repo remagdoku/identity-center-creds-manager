@@ -123,6 +123,11 @@ describe('profile names', () => {
     ).toBe('Corp-Shared-Services-AdministratorAccess');
   });
 
+  it('validates the update check setting', () => {
+    expect(validateSettingsPatch({ checkForUpdates: false })).toEqual({ checkForUpdates: false });
+    expect(() => validateSettingsPatch({ checkForUpdates: 'no' })).toThrow(/true or false/);
+  });
+
   it('validates the template in a settings patch', () => {
     expect(validateSettingsPatch({ profileNameTemplate: '{account}_{role}' })).toEqual({
       profileNameTemplate: '{account}_{role}',

@@ -19,7 +19,7 @@ time to release a fix before disclosing the issue publicly.
 In scope, for example:
 
 - credentials or tokens leaking to the renderer, logs, disk in plain text or any network destination other
-  than AWS,
+  than AWS (the only other request the app makes is the GitHub "latest release" check),
 - modification or deletion of credentials-file sections not created by the app,
 - ways for web content to execute code or call IPC handlers,
 - weaknesses in how the packaged binary is hardened.

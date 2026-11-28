@@ -6,6 +6,7 @@ import {
   app,
   clipboard,
   nativeTheme,
+  net,
   powerMonitor,
   safeStorage,
   session,
@@ -16,6 +17,7 @@ import { CredentialsStore, resolveCredentialsFilePath } from './core/credentials
 import { IdentityCenterClient } from './core/identity-center-client';
 import { SecretStore } from './core/secret-store';
 import { StateStore } from './core/state-store';
+import { fetchLatestRelease } from './core/update-check';
 import { registerIpcHandlers } from './ipc';
 import {
   lockDownSession,
@@ -77,6 +79,8 @@ async function start(): Promise<void> {
     copyToClipboard: (text) => clipboard.writeText(text),
     notify,
     appVersion: app.getVersion(),
+    // net.fetch goes through Chromium's network stack, so system proxy settings apply.
+    fetchLatestRelease: () => fetchLatestRelease((url, init) => net.fetch(url, init)),
   });
   const core = manager;
 

@@ -16,4 +16,5 @@ export const IpcChannels = {
   copyProfileName: 'profile:copy-name',
   disableAllProfiles: 'profile:disable-all',
   updateSettings: 'settings:update',
+  openReleasePage: 'app:open-release-page',
 } as const;

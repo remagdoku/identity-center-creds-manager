@@ -61,4 +61,5 @@ export function registerIpcHandlers(manager: CredentialsManager): void {
   handle(IpcChannels.updateSettings, (patch) =>
     manager.updateSettings(validateSettingsPatch(patch)),
   );
+  handle(IpcChannels.openReleasePage, () => manager.openReleasePage());
 }
