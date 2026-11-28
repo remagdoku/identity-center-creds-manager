@@ -1,6 +1,6 @@
 {
   "name": "identity-center-creds-manager",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "AWS credentials kill switch for AI agents: toggle IAM Identity Center permission sets in your local ~/.aws/credentials file.",
   "main": "./out/main/index.js",
   "license": "MIT",
