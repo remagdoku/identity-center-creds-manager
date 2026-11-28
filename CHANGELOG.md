@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Building from source requires Node.js 24 (the version bundled with Electron); `.nvmrc` pins it.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
