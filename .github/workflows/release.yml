@@ -44,7 +44,7 @@ jobs:
         env:
           # Builds are unsigned until signing certificates are configured as repository secrets.
           CSC_IDENTITY_AUTO_DISCOVERY: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.platform }}
           path: |
