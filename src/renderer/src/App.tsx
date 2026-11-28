@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { AddIdentityCenterDialog } from './components/AddIdentityCenterDialog';
+import { IdentityCenterPanel } from './components/IdentityCenterPanel';
+import { SettingsDialog } from './components/SettingsDialog';
+import { Sidebar } from './components/Sidebar';
+import { useSnapshot } from './hooks';
+import { NotificationProvider, useNotifier } from './notifications';
+
+export function App() {
+  return (
+    <NotificationProvider>
+      <Shell />
+    </NotificationProvider>
+  );
+}
+
+function Shell() {
+  const snapshot = useSnapshot();
+  const notifier = useNotifier();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [dialog, setDialog] = useState<'add' | 'settings'>();
+
+  if (!snapshot) return <div className="loading">Loading…</div>;
+
+  const selected =
+    snapshot.identityCenters.find((ic) => ic.id === selectedId) ?? snapshot.identityCenters[0];
+  const active = snapshot.activeProfileCount;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">Identity Center Creds Manager</div>
+        <div
+          className={`exposure ${active > 0 ? 'exposure-on' : ''}`}
+          title={snapshot.credentialsFilePath}
+        >
+          <span className="dot" />
+          {active > 0
+            ? `${active} profile${active === 1 ? '' : 's'} in credentials file`
+            : 'No credentials exposed'}
+        </div>
+        <div className="topbar-actions">
+          <button
+            className="button danger"
+            disabled={active === 0}
+            onClick={() => void notifier.run(window.api.disableAllProfiles())}
+          >
+            Switch off all
+          </button>
+          <button className="button ghost" onClick={() => setDialog('settings')}>
+            Settings
+          </button>
+        </div>
+      </header>
+
+      <div className="layout">
+        <Sidebar
+          identityCenters={snapshot.identityCenters}
+          selectedId={selected?.id}
+          onSelect={setSelectedId}
+          onAdd={() => setDialog('add')}
+        />
+        <main className="content">
+          {selected ? (
+            <IdentityCenterPanel key={selected.id} ic={selected} />
+          ) : (
+            <EmptyState onAdd={() => setDialog('add')} />
+          )}
+        </main>
+      </div>
+
+      <footer className="statusbar">
+        <span>
+          Credentials file: <code>{snapshot.credentialsFilePath}</code>
+        </span>
+        {!snapshot.secureStorageAvailable && (
+          <span className="warning">
+            OS keychain unavailable: sign-ins are kept in memory only.
+          </span>
+        )}
+        <span className="version">v{snapshot.appVersion}</span>
+      </footer>
+
+      {dialog === 'add' && (
+        <AddIdentityCenterDialog
+          onClose={() => setDialog(undefined)}
+          onAdded={(id) => {
+            setSelectedId(id);
+            setDialog(undefined);
+          }}
+        />
+      )}
+      {dialog === 'settings' && (
+        <SettingsDialog
+          settings={snapshot.settings}
+          credentialsFilePath={snapshot.credentialsFilePath}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EmptyState({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div className="empty">
+      <h1>Control which AWS credentials your tools can see</h1>
+      <p>
+        Connect an AWS IAM Identity Center, then switch individual permission sets on and off.
+        Switched-on profiles are written to your shared credentials file (and refreshed
+        automatically); switched-off profiles are removed from it. Profiles you maintain by hand are
+        never touched.
+      </p>
+      <button className="button primary" onClick={onAdd}>
+        Add Identity Center
+      </button>
+    </div>
+  );
+}
