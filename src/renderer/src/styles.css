@@ -326,10 +326,56 @@ button {
 
 .account-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.75rem;
-  padding: 0.6rem 0.9rem;
+  padding: 0.35rem 0.9rem 0.35rem 0.5rem;
   border-bottom: 1px solid var(--border);
+}
+
+.account-collapsed .account-header {
+  border-bottom: 0;
+}
+
+.account-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-toggle:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.account-toggle:disabled {
+  cursor: default;
+}
+
+.chevron {
+  display: inline-block;
+  width: 0.8rem;
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+
+.account-toggle[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
 }
 
 .account-name {
@@ -386,6 +432,41 @@ button {
 .profile-name:disabled {
   cursor: default;
   color: var(--text);
+}
+
+.role-profile {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.copy-button {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+  opacity: 0.6;
+}
+
+.role:hover .copy-button,
+.copy-button:focus-visible,
+.copy-button.copied {
+  opacity: 1;
+}
+
+.copy-button:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.copy-button.copied {
+  color: var(--success);
 }
 
 .role-status {
@@ -505,14 +586,19 @@ button {
   color: var(--danger);
 }
 
-.link-button {
+.button.small {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.88em;
+}
+
+.inline-link {
   border: 0;
   background: none;
-  color: var(--primary);
-  cursor: pointer;
-  font-size: 0.6em;
-  font-weight: 400;
   padding: 0;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .icon-button {
@@ -591,6 +677,29 @@ button {
 .alert.warning {
   background: var(--warning-bg);
   color: var(--warning);
+}
+
+.alert-with-action {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.alert-with-action .button {
+  flex: none;
+}
+
+.field-error {
+  color: var(--danger);
+}
+
+.field-warning {
+  color: var(--warning);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
 }
 
 /* Empty state */

@@ -2,7 +2,8 @@
  * Input validation for everything that crosses the IPC boundary. The renderer is treated as
  * untrusted: every value is checked here before it reaches AWS APIs or the filesystem.
  */
-import type { AddIdentityCenterInput, ProfileRef, Settings } from '../../shared/types';
+import { isPortalHost, regionFromPortalUrl } from '../../shared/regions';
+import type { IdentityCenterInput, ProfileRef, Settings } from '../../shared/types';
 import { isValidProfileName } from './credentials-file';
 
 export class ValidationError extends Error {
@@ -64,28 +65,36 @@ export function validateStartUrl(value: unknown): string {
   if (url.username || url.password)
     throw new ValidationError('Start URL must not contain credentials.');
   if (raw.length > 512) throw new ValidationError('Start URL is too long.');
+  if (!isPortalHost(url.hostname)) {
+    throw new ValidationError(
+      `"${url.hostname}" is not an AWS access portal address. The URL looks like ` +
+        'https://d-xxxxxxxxxx.awsapps.com/start or https://ssoins-xxxxxxxx.portal.<region>.app.aws ' +
+        '(IAM Identity Center console → Settings → AWS access portal URL).',
+    );
+  }
   // Identity Center identifies the instance by the exact URL string, so keep the user's input.
   return raw;
 }
 
 /** Extracts the region from new-style portal URLs such as https://ssoins-x.portal.eu-west-1.app.aws */
 export function inferRegionFromStartUrl(startUrl: string): string | undefined {
-  try {
-    const match = /\.portal\.([a-z0-9-]+)\.app\.aws$/.exec(new URL(startUrl).hostname);
-    return match?.[1] && REGION.test(match[1]) ? match[1] : undefined;
-  } catch {
-    return undefined;
-  }
+  const region = regionFromPortalUrl(startUrl);
+  return region && REGION.test(region) ? region : undefined;
 }
 
-export function validateAddIdentityCenter(value: unknown): AddIdentityCenterInput {
+export function validateIdentityCenterInput(value: unknown): IdentityCenterInput {
   const input = asObject(value, 'Identity Center');
+  const label = validateLabel(input['label']);
   const startUrl = validateStartUrl(input['startUrl']);
-  return {
-    label: validateLabel(input['label']),
-    startUrl,
-    region: validateRegion(input['region']),
-  };
+  const region = validateRegion(input['region']);
+  const urlRegion = inferRegionFromStartUrl(startUrl);
+  if (urlRegion && urlRegion !== region) {
+    throw new ValidationError(
+      `This access portal URL belongs to ${urlRegion}, but the region is set to ${region}. ` +
+        `Set the region to ${urlRegion}.`,
+    );
+  }
+  return { label, startUrl, region };
 }
 
 export function validateProfileRef(value: unknown): ProfileRef {

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type {
   AccountView,
-  AddIdentityCenterInput,
   AppSnapshot,
+  IdentityCenterInput,
   IdentityCenterView,
   ProfileRef,
   ProfileState,
@@ -20,6 +20,7 @@ import {
   type SsoToken,
 } from './identity-center-client';
 import type { SecretStore, StoredSession } from './secret-store';
+import { describeSignInError } from './sign-in-errors';
 import type {
   IdentityCenterConfig,
   PersistedState,
@@ -82,6 +83,8 @@ interface LoadedAccount extends AccountInfo {
 interface IdentityCenterRuntime {
   pending?: PendingSignIn;
   sessionError?: string;
+  /** The session error points at a wrong URL or region. */
+  sessionErrorInConfiguration?: boolean;
   accountsState: IdentityCenterView['accountsState'];
   accountsError?: string;
   accounts: LoadedAccount[];
@@ -239,10 +242,8 @@ export class CredentialsManager {
   // ---------------------------------------------------------------------------------------------
   // Identity Centers
 
-  addIdentityCenter(input: AddIdentityCenterInput): string {
-    if (this.state.identityCenters.some((ic) => ic.startUrl === input.startUrl)) {
-      throw new Error('This Identity Center is already configured.');
-    }
+  addIdentityCenter(input: IdentityCenterInput): string {
+    this.assertUniqueStartUrl(input.startUrl);
     const id = randomUUID();
     this.state.identityCenters.push({ id, ...input });
     this.persist();
@@ -250,8 +251,23 @@ export class CredentialsManager {
     return id;
   }
 
-  renameIdentityCenter(id: string, label: string): void {
-    this.identityCenter(id).label = label;
+  /**
+   * Updates name, URL and region. A different URL or region is a different Identity Center as
+   * far as AWS is concerned: the session and client registration of the old one are dropped and
+   * its profiles are switched off. Profile names are kept.
+   */
+  async updateIdentityCenter(id: string, input: IdentityCenterInput): Promise<void> {
+    const ic = this.identityCenter(id);
+    this.assertUniqueStartUrl(input.startUrl, id);
+    if (ic.startUrl !== input.startUrl || ic.region !== input.region) {
+      await this.signOut(id);
+      this.deps.secrets.delete(id);
+      const runtime = this.runtime(id);
+      runtime.accountsGeneration++;
+      delete runtime.sessionError;
+      delete runtime.sessionErrorInConfiguration;
+    }
+    Object.assign(ic, input);
     this.persist();
     this.emit();
   }
@@ -275,19 +291,22 @@ export class CredentialsManager {
     if (runtime.pending) return;
 
     const client = this.client(ic.region);
-    let registration = await this.ensureRegistration(ic, client);
+    let registration: ClientRegistration;
     let authorization: DeviceAuthorization;
     try {
-      authorization = await client.startDeviceAuthorization(registration, ic.startUrl);
+      ({ registration, authorization } = await this.startDeviceAuthorization(ic, client));
     } catch (error) {
-      if (!(error instanceof Error && error.name === 'InvalidClientException')) throw error;
-      // The stored client registration was revoked or expired early: register a new one.
-      registration = await this.ensureRegistration(ic, client, true);
-      authorization = await client.startDeviceAuthorization(registration, ic.startUrl);
+      // Kept on the panel (not just a toast) so the user can read it and fix the configuration.
+      const described = describeSignInError(error, ic);
+      runtime.sessionError = described.message;
+      runtime.sessionErrorInConfiguration = described.configuration;
+      this.emit();
+      return;
     }
     const pending: PendingSignIn = { authorization, abort: new AbortController() };
     runtime.pending = pending;
     delete runtime.sessionError;
+    delete runtime.sessionErrorInConfiguration;
     this.emit();
 
     await this.deps.openExternal(authorization.verificationUriComplete).catch(() => undefined);
@@ -412,8 +431,44 @@ export class CredentialsManager {
     this.emit();
   }
 
+  /** Copies the profile name of a role, so it can be pasted into tool configurations. */
+  copyProfileName(ref: ProfileRef): string {
+    this.identityCenter(ref.identityCenterId);
+    const binding = this.state.bindings.find((b) => bindingKey(b) === bindingKey(ref));
+    const profileName = binding?.profileName ?? this.generatedProfileName(ref);
+    this.deps.copyToClipboard(profileName);
+    return profileName;
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Internals: sessions
+
+  private async startDeviceAuthorization(
+    ic: IdentityCenterConfig,
+    client: IdentityCenterApi,
+  ): Promise<{ registration: ClientRegistration; authorization: DeviceAuthorization }> {
+    let registration = await this.ensureRegistration(ic, client);
+    try {
+      return {
+        registration,
+        authorization: await client.startDeviceAuthorization(registration, ic.startUrl),
+      };
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'InvalidClientException')) throw error;
+      // The stored client registration was revoked or expired early: register a new one.
+      registration = await this.ensureRegistration(ic, client, true);
+      return {
+        registration,
+        authorization: await client.startDeviceAuthorization(registration, ic.startUrl),
+      };
+    }
+  }
+
+  private assertUniqueStartUrl(startUrl: string, exceptId?: string): void {
+    if (this.state.identityCenters.some((ic) => ic.id !== exceptId && ic.startUrl === startUrl)) {
+      throw new Error('This Identity Center is already configured.');
+    }
+  }
 
   private async ensureRegistration(
     ic: IdentityCenterConfig,
@@ -725,6 +780,7 @@ export class CredentialsManager {
       region: ic.region,
       session: this.sessionStatus(ic),
       ...(runtime.sessionError && { sessionError: runtime.sessionError }),
+      ...(runtime.sessionErrorInConfiguration && { sessionErrorInConfiguration: true }),
       accountsState: runtime.accountsState,
       ...(runtime.accountsError && { accountsError: runtime.accountsError }),
       accounts,

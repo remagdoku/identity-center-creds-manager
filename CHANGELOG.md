@@ -7,6 +7,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Edit an Identity Center's name, access portal URL and region. Changing the URL or region signs out and
+  switches off that Identity Center's profiles; profile names are kept.
+- Collapsible accounts, plus "Collapse all" / "Expand all", so long lists of permission sets stay manageable.
+  The layout is remembered per Identity Center.
+- Copy button next to each profile name, to paste it as `AWS_PROFILE` in tool configurations.
+
+### Changed
+
+- Sign-in failures caused by a wrong access portal URL or region are explained (AWS only answers
+  `InvalidRequestException`) and stay on the panel with a shortcut to edit the configuration.
+- The add dialog warns when the region contradicts the one in a `…portal.<region>.app.aws` URL or is not a
+  known AWS region, and rejects URLs that are not AWS access portal addresses.
+
 ## [0.1.1] - 2026-11-28
 
 ### Added

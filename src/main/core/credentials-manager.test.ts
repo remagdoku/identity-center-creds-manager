@@ -82,6 +82,7 @@ describe('CredentialsManager', () => {
   let now: number;
   let fake: FakeIdentityCenter;
   let opened: string[];
+  let copied: string[];
 
   let secrets: SecretStore | undefined;
 
@@ -94,7 +95,7 @@ describe('CredentialsManager', () => {
       state: new StateStore(path.join(dir, 'state.json')),
       createClient: () => fake,
       openExternal: async (url) => void opened.push(url),
-      copyToClipboard: () => undefined,
+      copyToClipboard: (text) => void copied.push(text),
       notify: () => undefined,
       appVersion: 'test',
       now: () => now,
@@ -128,6 +129,7 @@ describe('CredentialsManager', () => {
     now = Date.parse('2026-06-01T10:00:00Z');
     fake = new FakeIdentityCenter(() => now);
     opened = [];
+    copied = [];
   });
 
   afterEach(async () => {
@@ -277,5 +279,86 @@ describe('CredentialsManager', () => {
     fs.writeFileSync(path.join(dir, 'state.json'), '');
     await (await createManager()).start();
     expect(readCredentials()).toBe('[manual]\naws_access_key_id = AKIAMANUAL\n');
+  });
+
+  it('explains a start URL that the region does not recognise, without throwing', async () => {
+    const manager = await createManager();
+    await manager.start();
+    const icId = manager.addIdentityCenter({
+      label: 'Corp',
+      startUrl: 'https://d-1.awsapps.com/start',
+      region: 'us-east-1',
+    });
+    fake.startDeviceAuthorization.mockRejectedValueOnce(
+      Object.assign(new Error(''), { name: 'InvalidRequestException', $metadata: {} }),
+    );
+    await manager.signIn(icId);
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.session.state).toBe('signed-out');
+    expect(ic?.sessionErrorInConfiguration).toBe(true);
+    expect(ic?.sessionError).toMatch(
+      /IAM Identity Center in us-east-1 did not accept the access portal URL https:\/\/d-1\.awsapps\.com\/start/,
+    );
+  });
+
+  it('editing only the name keeps the session and the profiles', async () => {
+    const { manager, icId } = await signedInManager();
+    await manager.setProfileEnabled(
+      { identityCenterId: icId, accountId: ACCOUNT, roleName: 'Admin' },
+      true,
+    );
+    await manager.updateIdentityCenter(icId, {
+      label: 'Renamed',
+      startUrl: 'https://d-1.awsapps.com/start',
+      region: 'eu-west-1',
+    });
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.label).toBe('Renamed');
+    expect(ic?.session.state).toBe('signed-in');
+    expect(readCredentials()).toContain('[Dev-Account-Admin]');
+  });
+
+  it('editing the region signs out, switches profiles off and registers a new client', async () => {
+    const { manager, icId } = await signedInManager();
+    const ref = { identityCenterId: icId, accountId: ACCOUNT, roleName: 'Admin' };
+    await manager.setProfileEnabled(ref, true);
+    await manager.updateIdentityCenter(icId, {
+      label: 'Corp',
+      startUrl: 'https://d-1.awsapps.com/start',
+      region: 'eu-central-1',
+    });
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.region).toBe('eu-central-1');
+    expect(ic?.session.state).toBe('signed-out');
+    expect(ic?.accounts).toEqual([]);
+    expect(readCredentials()).not.toContain('Dev-Account-Admin');
+
+    await manager.signIn(icId);
+    expect(fake.registerClient).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses to edit an Identity Center into a duplicate of another one', async () => {
+    const { manager, icId } = await signedInManager();
+    manager.addIdentityCenter({
+      label: 'Other',
+      startUrl: 'https://d-2.awsapps.com/start',
+      region: 'eu-west-1',
+    });
+    await expect(
+      manager.updateIdentityCenter(icId, {
+        label: 'Corp',
+        startUrl: 'https://d-2.awsapps.com/start',
+        region: 'eu-west-1',
+      }),
+    ).rejects.toThrow(/already configured/);
+  });
+
+  it('copies the profile name of a role to the clipboard', async () => {
+    const { manager, icId } = await signedInManager();
+    const ref = { identityCenterId: icId, accountId: ACCOUNT, roleName: 'ReadOnly' };
+    expect(manager.copyProfileName(ref)).toBe('Dev-Account-ReadOnly');
+    manager.renameProfile(ref, 'claude-dev');
+    manager.copyProfileName(ref);
+    expect(copied).toEqual(['Dev-Account-ReadOnly', 'claude-dev']);
   });
 });
