@@ -7,6 +7,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - Edit an Identity Center's name, access portal URL and region. Changing the URL or region signs out and
