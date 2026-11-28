@@ -1,6 +1,5 @@
 appId: io.github.identity-center-creds-manager
 productName: Identity Center Creds Manager
-artifactName: identity-center-creds-manager-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
   buildResources: build
@@ -18,24 +17,39 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
   grantFileProtocolExtraPrivileges: false
+  # Flipping fuses invalidates Electron's ad-hoc signature; unsigned Apple-silicon builds need it back.
+  resetAdHocDarwinSignature: true
+# Installer names carry no version so that ".../releases/latest/download/<name>" links stay stable.
 win:
   target:
     - target: nsis
       arch: [x64, arm64]
   icon: build/icon.ico
 nsis:
+  artifactName: IdentityCenterCredsManager-Setup-${arch}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  buildUniversalInstaller: false
   # Removes the encrypted session store and settings on uninstall.
   deleteAppDataOnUninstall: true
 mac:
   target:
     - target: dmg
-      arch: [x64, arm64]
+      arch: [arm64, x64]
   category: public.app-category.developer-tools
   hardenedRuntime: true
+dmg:
+  artifactName: IdentityCenterCredsManager-${arch}.${ext}
 linux:
-  target: [AppImage, deb]
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
   category: Development
   maintainer: Identity Center Creds Manager contributors
+appImage:
+  artifactName: IdentityCenterCredsManager-${arch}.${ext}
+deb:
+  artifactName: identity-center-creds-manager_${arch}.${ext}
