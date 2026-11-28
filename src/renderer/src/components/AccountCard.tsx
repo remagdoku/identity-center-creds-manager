@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { AccountView, ProfileRef, RoleView } from '../../../shared/types';
 import { formatRemaining, formatTime } from '../format';
 import { useNow } from '../hooks';
@@ -8,30 +8,68 @@ import { Toggle } from './Toggle';
 interface AccountCardProps {
   identityCenterId: string;
   account: AccountView;
+  collapsed: boolean;
+  /** Undefined while collapsing is not possible (e.g. while a filter is active). */
+  onToggleCollapsed: (() => void) | undefined;
 }
 
-export function AccountCard({ identityCenterId, account }: AccountCardProps) {
+export function AccountCard({
+  identityCenterId,
+  account,
+  collapsed,
+  onToggleCollapsed,
+}: AccountCardProps) {
+  const enabled = account.roles.filter((r) => r.enabled).length;
+  const total = account.roles.length;
+  const rolesId = `roles-${identityCenterId}-${account.accountId}`;
+
   return (
-    <article className="account">
+    <article className={`account ${collapsed ? 'account-collapsed' : ''}`}>
       <header className="account-header">
-        <div className="account-name">{account.accountName}</div>
-        <div className="account-meta">
-          <code>{account.accountId}</code>
-          {account.emailAddress && <span> · {account.emailAddress}</span>}
-        </div>
+        <button
+          className="account-toggle"
+          aria-expanded={!collapsed}
+          aria-controls={rolesId}
+          disabled={!onToggleCollapsed}
+          title={onToggleCollapsed ? undefined : 'Clear the filter to collapse accounts'}
+          onClick={onToggleCollapsed}
+        >
+          <span className="chevron" aria-hidden="true">
+            ▸
+          </span>
+          <span className="account-name">{account.accountName}</span>
+          <span className="account-meta">
+            <code>{account.accountId}</code>
+            {account.emailAddress && <span> · {account.emailAddress}</span>}
+          </span>
+        </button>
+        <span className="account-summary">
+          {enabled > 0 && <span className="badge">{enabled} on</span>}
+          <span className="muted small">
+            {total} permission set{total === 1 ? '' : 's'}
+          </span>
+        </span>
       </header>
-      {account.rolesError && (
-        <div className="alert error small">Could not load roles: {account.rolesError}</div>
+      {!collapsed && (
+        <div id={rolesId}>
+          {account.rolesError && (
+            <div className="alert error small">Could not load roles: {account.rolesError}</div>
+          )}
+          <ul className="roles">
+            {account.roles.map((role) => (
+              <RoleRow
+                key={role.roleName}
+                role={role}
+                profileRef={{
+                  identityCenterId,
+                  accountId: account.accountId,
+                  roleName: role.roleName,
+                }}
+              />
+            ))}
+          </ul>
+        </div>
       )}
-      <ul className="roles">
-        {account.roles.map((role) => (
-          <RoleRow
-            key={role.roleName}
-            role={role}
-            profileRef={{ identityCenterId, accountId: account.accountId, roleName: role.roleName }}
-          />
-        ))}
-      </ul>
     </article>
   );
 }
@@ -87,9 +125,38 @@ function RoleRow({ role, profileRef }: { role: RoleView; profileRef: ProfileRef 
             <code>[{role.profileName}]</code>
           </button>
         )}
+        {draft === undefined && <CopyButton profileRef={profileRef} name={role.profileName} />}
       </div>
       <RoleStatus role={role} />
     </li>
+  );
+}
+
+/** Copies the profile name, e.g. to paste it as AWS_PROFILE in an MCP or tool configuration. */
+function CopyButton({ profileRef, name }: { profileRef: ProfileRef; name: string }) {
+  const notifier = useNotifier();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async (): Promise<void> => {
+    const result = await notifier.run(window.api.copyProfileName(profileRef));
+    if (result.ok) setCopied(true);
+  };
+
+  return (
+    <button
+      className={`copy-button ${copied ? 'copied' : ''}`}
+      title={copied ? 'Copied' : `Copy "${name}"`}
+      aria-label={copied ? 'Profile name copied' : `Copy profile name ${name}`}
+      onClick={() => void copy()}
+    >
+      {copied ? '✓' : '⧉'}
+    </button>
   );
 }
 

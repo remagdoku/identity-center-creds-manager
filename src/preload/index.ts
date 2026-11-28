@@ -15,8 +15,8 @@ const api: RendererApi = {
   },
 
   addIdentityCenter: (input) => ipcRenderer.invoke(IpcChannels.addIdentityCenter, input),
-  renameIdentityCenter: (id, label) =>
-    ipcRenderer.invoke(IpcChannels.renameIdentityCenter, id, label),
+  updateIdentityCenter: (id, input) =>
+    ipcRenderer.invoke(IpcChannels.updateIdentityCenter, id, input),
   removeIdentityCenter: (id) => ipcRenderer.invoke(IpcChannels.removeIdentityCenter, id),
 
   signIn: (id) => ipcRenderer.invoke(IpcChannels.signIn, id),
@@ -29,6 +29,7 @@ const api: RendererApi = {
   setProfileEnabled: (ref, enabled) =>
     ipcRenderer.invoke(IpcChannels.setProfileEnabled, ref, enabled),
   renameProfile: (ref, name) => ipcRenderer.invoke(IpcChannels.renameProfile, ref, name),
+  copyProfileName: (ref) => ipcRenderer.invoke(IpcChannels.copyProfileName, ref),
   disableAllProfiles: () => ipcRenderer.invoke(IpcChannels.disableAllProfiles),
 
   updateSettings: (patch) => ipcRenderer.invoke(IpcChannels.updateSettings, patch),

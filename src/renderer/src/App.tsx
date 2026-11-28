@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AddIdentityCenterDialog } from './components/AddIdentityCenterDialog';
+import { IdentityCenterDialog } from './components/IdentityCenterDialog';
 import { IdentityCenterPanel } from './components/IdentityCenterPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
@@ -18,7 +18,7 @@ function Shell() {
   const snapshot = useSnapshot();
   const notifier = useNotifier();
   const [selectedId, setSelectedId] = useState<string>();
-  const [dialog, setDialog] = useState<'add' | 'settings'>();
+  const [dialog, setDialog] = useState<'add' | 'edit' | 'settings'>();
 
   if (!snapshot) return <div className="loading">Loading…</div>;
 
@@ -62,7 +62,7 @@ function Shell() {
         />
         <main className="content">
           {selected ? (
-            <IdentityCenterPanel key={selected.id} ic={selected} />
+            <IdentityCenterPanel key={selected.id} ic={selected} onEdit={() => setDialog('edit')} />
           ) : (
             <EmptyState onAdd={() => setDialog('add')} />
           )}
@@ -81,10 +81,11 @@ function Shell() {
         <span className="version">v{snapshot.appVersion}</span>
       </footer>
 
-      {dialog === 'add' && (
-        <AddIdentityCenterDialog
+      {(dialog === 'add' || (dialog === 'edit' && selected)) && (
+        <IdentityCenterDialog
+          {...(dialog === 'edit' && selected && { ic: selected })}
           onClose={() => setDialog(undefined)}
-          onAdded={(id) => {
+          onSaved={(id) => {
             setSelectedId(id);
             setDialog(undefined);
           }}

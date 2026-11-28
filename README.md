@@ -39,9 +39,10 @@ on each platform.
 - Several Identity Centers at once (different organisations, customers, governance accounts).
 - Sign in through the browser using the OAuth device flow. The sign-in link can be copied, so you can
   approve it in whichever browser or browser profile holds the right session.
-- Lists every account and permission set you have access to, with search and an "only switched on" filter.
+- Lists every account and permission set you have access to, with search, an "only switched on" filter and
+  collapsible accounts.
 - One switch per permission set. Profile names come from a template (`{account}-{role}` by default) and can
-  be renamed per role, e.g. `[claude-dev-readonly]`.
+  be renamed per role, e.g. `[claude-dev-readonly]`, and copied with one click.
 - Automatic renewal of role credentials and of the Identity Center access token (refresh token).
 - Lives in the system tray; the tray icon turns orange while any credentials are in the file.
 - Optionally switches every profile off when the app quits (on by default).
@@ -152,10 +153,12 @@ Linux, verifying downloads, uninstalling and building from source.
 
 1. **Add Identity Center**: give it a name, your AWS access portal URL (e.g.
    `https://d-1234567890.awsapps.com/start` or `https://ssoins-….portal.eu-west-1.app.aws`) and the region
-   where Identity Center lives.
+   where Identity Center lives. If sign-in fails because the URL or region is wrong, the app says so; fix it
+   with **Edit**.
 2. Approve the sign-in in the browser tab that opens (check that the code matches). Use **Copy link** to
    approve it in a different browser or profile.
-3. Switch permission sets on and off. Click a profile name (while it is off) to rename it.
+3. Switch permission sets on and off. Click a profile name (while it is off) to rename it, or the copy
+   button next to it to copy it. Collapse accounts you don't need to see.
 4. Closing the window keeps the app in the tray so credentials keep being renewed. Use **Quit** in the tray
    menu to exit.
 
