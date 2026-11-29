@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, net, protocol, shell, type Session, type WebFrameMain } from 'electron';
-import { RELEASES_PAGE_URL } from './core/update-check';
+import { isTrustedExternalUrl } from './core/trusted-url';
 
 /**
  * The renderer is served from a custom `app://renderer/` origin instead of `file://`, so that the
@@ -10,15 +10,6 @@ import { RELEASES_PAGE_URL } from './core/update-check';
 const APP_SCHEME = 'app';
 const APP_HOST = 'renderer';
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
-
-/** Hosts AWS uses for the device sign-in page; anything else is refused. */
-const TRUSTED_EXTERNAL_HOST_SUFFIXES = [
-  '.amazonaws.com',
-  '.awsapps.com',
-  '.app.aws',
-  '.amazonaws.com.cn',
-  '.awsapps.cn',
-];
 
 const devServerUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined;
 
@@ -97,12 +88,6 @@ export function lockDownWebContents(): void {
  */
 export async function openTrustedExternal(rawUrl: string): Promise<void> {
   const url = new URL(rawUrl);
-  const href = url.toString();
-  const trusted =
-    url.protocol === 'https:' &&
-    (TRUSTED_EXTERNAL_HOST_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix)) ||
-      href === RELEASES_PAGE_URL ||
-      href.startsWith(`${RELEASES_PAGE_URL}/`));
-  if (!trusted) throw new Error(`Refusing to open untrusted URL ${url.origin}.`);
+  if (!isTrustedExternalUrl(url)) throw new Error(`Refusing to open untrusted URL ${url.origin}.`);
   await shell.openExternal(url.toString());
 }
