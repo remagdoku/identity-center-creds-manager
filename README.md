@@ -219,8 +219,14 @@ src/
   shared/               Types and channel names shared by main and renderer
 ```
 
-Contributions are welcome: please keep the security invariants above intact (no secrets in the renderer,
-no edits to unmanaged sections) and add tests for changes in `src/main/core`.
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the branch flow and the
+security invariants every change must keep.
+
+## Support the project
+
+Identity Center Creds Manager is free and open source. If it is useful to you, you can
+[buy me a coffee](https://buymeacoffee.com/remagdoku): it helps pay for code signing certificates (so
+Windows and macOS stop warning at install time) and for the time to build what comes next.
 
 ## License
 

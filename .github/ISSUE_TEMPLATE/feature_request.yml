@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an idea or improvement.
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! For open-ended questions or "how do I…", the
+        [Discussions](https://github.com/remagdoku/identity-center-creds-manager/discussions) may be a better place.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, e.g. "I give my coding agent PowerUser for a task and forget to switch it off."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have considered
+  - type: textarea
+    id: security
+    attributes:
+      label: Security considerations
+      description: >-
+        This app hands out AWS credentials. Could the change widen access, keep credentials around longer, or
+        expose them to more processes? Leave empty if you are not sure.

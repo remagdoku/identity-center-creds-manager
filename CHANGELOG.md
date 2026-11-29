@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- "Open default browser" during sign-in failed with "Refusing to open untrusted URL" when AWS sent the
+  device sign-in page on its new `<region>.signin.aws` domain. That domain is now allowed.
+
 ## [0.2.1] - 2026-11-29
 
 ### Changed
