@@ -13,7 +13,9 @@ assistant using the AWS MCP server, a coding agent, a script) and you want a sim
 Switched-on profiles are refreshed automatically before they expire, for as long as your Identity Center
 session lasts. Profiles you maintain by hand are never touched.
 
-![Toggle icon](build/icon.png)
+![Switching a permission set on adds it to ~/.aws/credentials; "Switch off all" removes every managed profile and leaves hand-written ones alone](docs/images/demo.gif)
+
+<sub>Demo with fictional accounts.</sub>
 
 ## Download
 
