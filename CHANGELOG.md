@@ -7,6 +7,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-29
+
 ### Fixed
 
 - "Open default browser" during sign-in failed with "Refusing to open untrusted URL" when AWS sent the
