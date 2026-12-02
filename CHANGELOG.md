@@ -7,6 +7,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- When the Identity Center session ended, loading accounts could fail with a bare "UnknownError". AWS
+  rejecting the sign-in (HTTP 401/403, with or without an error type) is now recognised as an ended
+  session: the panel explains it and offers "Sign in again".
+- Other errors from AWS name the HTTP status instead of "UnknownError", and a failed account load
+  offers "Try again" and "Sign in again".
+
 ## [0.2.2] - 2026-11-29
 
 ### Fixed

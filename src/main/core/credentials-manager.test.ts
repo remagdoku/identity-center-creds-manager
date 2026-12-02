@@ -239,6 +239,51 @@ describe('CredentialsManager', () => {
     expect(manager.snapshot().identityCenters[0]?.session.state).toBe('signed-out');
   });
 
+  it('treats a portal 401 without an error type as an ended session and offers to sign in', async () => {
+    const { manager, icId } = await signedInManager();
+    fake.listAccounts.mockRejectedValueOnce(
+      Object.assign(new Error('UnknownError'), {
+        name: 'UnknownError',
+        $metadata: { httpStatusCode: 401 },
+      }),
+    );
+    await manager.loadAccounts(icId);
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.session.state).toBe('signed-out');
+    expect(ic?.sessionExpired).toBe(true);
+    expect(ic?.sessionError).toContain('HTTP 401');
+    expect(ic?.accountsState).toBe('loaded');
+    expect(ic?.accountsError).toBeUndefined();
+    expect(notifications).toEqual(['Corp']);
+
+    await manager.signIn(icId);
+    fake.approveSignIn();
+    await vi.waitFor(() =>
+      expect(manager.snapshot().identityCenters[0]?.session.state).toBe('signed-in'),
+    );
+    const after = manager.snapshot().identityCenters[0];
+    expect(after?.sessionExpired).toBeUndefined();
+    expect(after?.sessionError).toBeUndefined();
+  });
+
+  it('explains an account loading failure that is not about the session', async () => {
+    const { manager, icId } = await signedInManager();
+    fake.listAccounts.mockRejectedValueOnce(
+      Object.assign(new Error('UnknownError'), {
+        name: 'UnknownError',
+        $metadata: { httpStatusCode: 503 },
+      }),
+    );
+    await manager.loadAccounts(icId);
+    const ic = manager.snapshot().identityCenters[0];
+    expect(ic?.session.state).toBe('signed-in');
+    expect(ic?.sessionExpired).toBeUndefined();
+    expect(ic?.accountsState).toBe('error');
+    expect(ic?.accountsError).toBe(
+      'IAM Identity Center had an internal problem (HTTP 503). Try again in a moment.',
+    );
+  });
+
   it('signing out switches off every profile of that Identity Center', async () => {
     const { manager, icId } = await signedInManager();
     await manager.setProfileEnabled(
