@@ -714,6 +714,17 @@ button {
   flex: none;
 }
 
+.alert-title {
+  font-weight: 600;
+  margin-bottom: 0.15rem;
+}
+
+.alert-actions {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+}
+
 .field-error {
   color: var(--danger);
 }

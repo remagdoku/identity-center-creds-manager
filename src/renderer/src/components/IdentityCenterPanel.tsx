@@ -24,6 +24,10 @@ export function IdentityCenterPanel({ ic, onEdit }: IdentityCenterPanelProps) {
   const session = ic.session;
   const signedIn = session.state === 'signed-in';
 
+  const signIn = (): void => void notifier.run(window.api.signIn(ic.id));
+  const reload = (): void => void notifier.run(window.api.reloadAccounts(ic.id));
+  const sessionEnded = ic.sessionExpired || session.state === 'expired';
+
   const remove = (): void => {
     const message = `Remove "${ic.label}"? Its profiles are removed from the credentials file and you are signed out.`;
     if (window.confirm(message)) void notifier.run(window.api.removeIdentityCenter(ic.id));
@@ -44,7 +48,7 @@ export function IdentityCenterPanel({ ic, onEdit }: IdentityCenterPanelProps) {
               <button
                 className="button ghost"
                 disabled={ic.accountsState === 'loading'}
-                onClick={() => void notifier.run(window.api.reloadAccounts(ic.id))}
+                onClick={reload}
               >
                 Reload accounts
               </button>
@@ -57,10 +61,7 @@ export function IdentityCenterPanel({ ic, onEdit }: IdentityCenterPanelProps) {
             </>
           )}
           {(session.state === 'signed-out' || session.state === 'expired') && (
-            <button
-              className="button primary"
-              onClick={() => void notifier.run(window.api.signIn(ic.id))}
-            >
+            <button className="button primary" onClick={signIn}>
               Sign in
             </button>
           )}
@@ -74,7 +75,21 @@ export function IdentityCenterPanel({ ic, onEdit }: IdentityCenterPanelProps) {
       </div>
 
       {session.state === 'pending' && <SignInCard ic={ic} session={session} />}
-      {ic.sessionError && (
+      {sessionEnded && session.state !== 'pending' && (
+        <div className="alert warning alert-with-action">
+          <div>
+            <div className="alert-title">Your Identity Center session has ended</div>
+            <div className="small">
+              {ic.sessionError ??
+                'The sign-in can no longer be renewed. Sign in again to manage profiles.'}
+            </div>
+          </div>
+          <button className="button primary small" onClick={signIn}>
+            Sign in again
+          </button>
+        </div>
+      )}
+      {ic.sessionError && !ic.sessionExpired && (
         <div className="alert error alert-with-action">
           <span>{ic.sessionError}</span>
           {ic.sessionErrorInConfiguration && (
@@ -90,9 +105,6 @@ export function IdentityCenterPanel({ ic, onEdit }: IdentityCenterPanelProps) {
           {session.canRefresh &&
             ' (renewed automatically while your Identity Center session lasts)'}
         </div>
-      )}
-      {session.state === 'expired' && (
-        <div className="alert warning">Your session expired. Sign in again to manage profiles.</div>
       )}
 
       {ic.accounts.length > 0 && (
@@ -127,7 +139,24 @@ export function IdentityCenterPanel({ ic, onEdit }: IdentityCenterPanelProps) {
         <div className="muted">Loading accounts and permission sets…</div>
       )}
       {ic.accountsState === 'error' && (
-        <div className="alert error">Could not load accounts: {ic.accountsError}</div>
+        <div className="alert error alert-with-action">
+          <div>
+            <div className="alert-title">Could not load accounts</div>
+            <div className="small">{ic.accountsError}</div>
+          </div>
+          <div className="alert-actions">
+            <button className="button ghost small" onClick={reload}>
+              Try again
+            </button>
+            <button
+              className="button ghost small"
+              title="Start a new sign-in in your browser"
+              onClick={signIn}
+            >
+              Sign in again
+            </button>
+          </div>
+        </div>
       )}
       {session.state === 'signed-out' && ic.accounts.length === 0 && !ic.sessionError && (
         <div className="muted">Sign in to see your accounts and permission sets.</div>

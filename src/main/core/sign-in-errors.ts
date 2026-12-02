@@ -1,4 +1,5 @@
 import { isKnownRegion, regionFromPortalUrl } from '../../shared/regions';
+import { errorCode, isAwsServiceError } from './aws-errors';
 
 const NETWORK_CODES = new Set([
   'ENOTFOUND',
@@ -15,17 +16,6 @@ export interface SignInErrorDescription {
   message: string;
   /** True when the URL or region is the likely culprit, so the UI can offer to edit them. */
   configuration: boolean;
-}
-
-function errorCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null) return undefined;
-  const { code, name } = error as { code?: unknown; name?: unknown };
-  if (typeof code === 'string') return code;
-  return typeof name === 'string' ? name : undefined;
-}
-
-function isAwsServiceError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && '$metadata' in error;
 }
 
 /**

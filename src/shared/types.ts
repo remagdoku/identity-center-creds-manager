@@ -69,6 +69,8 @@ export interface IdentityCenterView {
   sessionError?: string;
   /** The session error is most likely caused by a wrong access portal URL or region. */
   sessionErrorInConfiguration?: boolean;
+  /** AWS stopped accepting the sign-in (session ended or revoked): signing in again fixes it. */
+  sessionExpired?: boolean;
   accountsState: 'idle' | 'loading' | 'loaded' | 'error';
   accountsError?: string;
   accounts: AccountView[];
