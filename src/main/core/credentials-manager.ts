@@ -21,6 +21,7 @@ import {
   type SsoToken,
 } from './identity-center-client';
 import type { SecretStore, StoredSession } from './secret-store';
+import { describeAwsError, isRejectedToken } from './aws-errors';
 import { describeSignInError } from './sign-in-errors';
 import { RELEASES_PAGE_URL, UpdateChecker } from './update-check';
 import type {
@@ -89,6 +90,8 @@ interface IdentityCenterRuntime {
   sessionError?: string;
   /** The session error points at a wrong URL or region. */
   sessionErrorInConfiguration?: boolean;
+  /** The session error means AWS stopped accepting the sign-in, so signing in again fixes it. */
+  sessionExpired?: boolean;
   accountsState: IdentityCenterView['accountsState'];
   accountsError?: string;
   accounts: LoadedAccount[];
@@ -112,13 +115,14 @@ const SESSION_ERRORS = new Set([
 ]);
 
 function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message || error.name;
-  return String(error);
+  return describeAwsError(error);
 }
 
 function isSessionError(error: unknown): boolean {
   return (
-    error instanceof NotSignedInError || (error instanceof Error && SESSION_ERRORS.has(error.name))
+    error instanceof NotSignedInError ||
+    (error instanceof Error && SESSION_ERRORS.has(error.name)) ||
+    isRejectedToken(error)
   );
 }
 
@@ -311,6 +315,7 @@ export class CredentialsManager {
       runtime.accountsGeneration++;
       delete runtime.sessionError;
       delete runtime.sessionErrorInConfiguration;
+      delete runtime.sessionExpired;
     }
     Object.assign(ic, input);
     this.persist();
@@ -345,6 +350,7 @@ export class CredentialsManager {
       const described = describeSignInError(error, ic);
       runtime.sessionError = described.message;
       runtime.sessionErrorInConfiguration = described.configuration;
+      delete runtime.sessionExpired;
       this.emit();
       return;
     }
@@ -352,6 +358,7 @@ export class CredentialsManager {
     runtime.pending = pending;
     delete runtime.sessionError;
     delete runtime.sessionErrorInConfiguration;
+    delete runtime.sessionExpired;
     this.emit();
 
     await this.deps.openExternal(authorization.verificationUriComplete).catch(() => undefined);
@@ -423,8 +430,13 @@ export class CredentialsManager {
     } catch (error) {
       if (generation !== runtime.accountsGeneration) return;
       this.handleSessionError(ic, error);
-      runtime.accountsState = 'error';
-      runtime.accountsError = errorMessage(error);
+      if (isSessionError(error)) {
+        // The panel already explains the expired session and offers to sign in again.
+        runtime.accountsState = runtime.accounts.length > 0 ? 'loaded' : 'idle';
+      } else {
+        runtime.accountsState = 'error';
+        runtime.accountsError = errorMessage(error);
+      }
     }
     this.emit();
   }
@@ -551,8 +563,12 @@ export class CredentialsManager {
       );
       this.deps.secrets.set(ic.id, { registration, token });
       delete runtime.sessionError;
+      delete runtime.sessionExpired;
     } catch (error) {
-      if (!(error instanceof LoginCancelledError)) runtime.sessionError = errorMessage(error);
+      if (!(error instanceof LoginCancelledError)) {
+        runtime.sessionError = errorMessage(error);
+        delete runtime.sessionExpired;
+      }
       return;
     } finally {
       if (runtime.pending === pending) delete runtime.pending;
@@ -606,7 +622,10 @@ export class CredentialsManager {
     this.deps.secrets.set(ic.id, {
       ...(session.registration && { registration: session.registration }),
     });
-    this.runtime(ic.id).sessionError = 'Your Identity Center session has expired. Sign in again.';
+    const runtime = this.runtime(ic.id);
+    runtime.sessionError = `AWS no longer accepts this sign-in (${describeAwsError(error)}). This usually means the session duration configured in IAM Identity Center ran out, or the session was ended from the access portal. Profiles that are switched on keep their current credentials until they expire.`;
+    runtime.sessionExpired = true;
+    delete runtime.sessionErrorInConfiguration;
     this.deps.notify(
       ic.label,
       'Your Identity Center session expired. Sign in again to keep profiles active.',
@@ -829,6 +848,7 @@ export class CredentialsManager {
       session: this.sessionStatus(ic),
       ...(runtime.sessionError && { sessionError: runtime.sessionError }),
       ...(runtime.sessionErrorInConfiguration && { sessionErrorInConfiguration: true }),
+      ...(runtime.sessionExpired && { sessionExpired: true }),
       accountsState: runtime.accountsState,
       ...(runtime.accountsError && { accountsError: runtime.accountsError }),
       accounts,
