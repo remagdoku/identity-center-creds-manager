@@ -7,6 +7,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-02
+
 ### Fixed
 
 - When the Identity Center session ended, loading accounts could fail with a bare "UnknownError". AWS
