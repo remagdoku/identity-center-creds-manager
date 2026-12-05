@@ -23,8 +23,8 @@
     "package:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {
-    "@aws-sdk/client-sso": "3.1179.0",
-    "@aws-sdk/client-sso-oidc": "3.1179.0"
+    "@aws-sdk/client-sso": "3.1184.0",
+    "@aws-sdk/client-sso-oidc": "3.1184.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
